@@ -60,7 +60,9 @@
     </a>
     <nav aria-label="Secciones">
       <a href="#generador">Crear QR</a>
-      <a href="#faq">Preguntas</a>
+      <a href="/precios">Precios</a>
+      <a href="/login" data-nav-auth>Iniciar sesión</a>
+      <a href="/registro" class="nav-cta" data-nav-register>Crear cuenta</a>
     </nav>
   </div>
 </header>
@@ -171,9 +173,21 @@
         <button type="button" class="btn primary" id="dl-png" disabled>Descargar PNG</button>
         <button type="button" class="btn" id="dl-svg" disabled>Descargar SVG</button>
         <button type="button" class="btn ghost" id="copy" disabled>Copiar imagen</button>
+        <button type="button" class="btn pro" id="save-panel" disabled>Guardar en mi panel</button>
       </div>
       <p class="privacy"><strong>Privacidad:</strong> tu código se genera en tu navegador. Lo que escribes y el logo que subes no se envían ni se guardan en ningún servidor.</p>
     </aside>
+  </section>
+
+  <section class="wrap pro-banner" aria-label="Plan Pro">
+    <div class="pro-banner-inner">
+      <div>
+        <span class="badge-pro">Pro</span>
+        <h2>¿Quieres cambiar el destino de un QR ya impreso?</h2>
+        <p>Con <strong>Pro</strong> creas códigos QR dinámicos: el código apunta a un enlace corto de este sitio y tú cambias a dónde lleva cuando quieras. Además ves cuántas veces lo escanean, desde qué ciudad y con qué dispositivo, y guardas y organizas tus QR en tu panel.</p>
+      </div>
+      <a class="btn primary" href="/precios">Ver planes</a>
+    </div>
   </section>
 
   <section class="wrap features" aria-label="Qué puedes crear">
@@ -204,13 +218,15 @@
 
 <footer class="site-footer">
   <div class="wrap footer-inner">
-    <p>© <span id="year">2026</span> Generador QR. Generación 100% en tu navegador.</p>
+    <p>© <span id="year">2026</span> Generador QR. Los QR estáticos se generan en tu navegador.</p>
+    <p class="footer-links"><a href="/precios">Precios</a> · <a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></p>
     <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
   </div>
 </footer>
 
 <script src="/vendor/qr-code-styling.js" defer></script>
 <script src="/js/payload.js" defer></script>
+<script src="/js/common.js" defer></script>
 <script src="/js/app.js" defer></script>
 </body>
 </html>

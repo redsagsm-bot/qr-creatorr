@@ -152,7 +152,7 @@
   const dlPng = $('#dl-png'), dlSvg = $('#dl-svg'), copyBtn = $('#copy');
 
   function showError(msg) { errBox.textContent = msg; errBox.hidden = !msg; }
-  function setEnabled(on) { dlPng.disabled = !on; dlSvg.disabled = !on; copyBtn.disabled = !on; }
+  function setEnabled(on) { dlPng.disabled = !on; dlSvg.disabled = !on; copyBtn.disabled = !on; const sp = $('#save-panel'); if (sp) sp.disabled = !on; }
 
   function options(px) {
     const marginModules = Number(marginSel.value);
@@ -226,6 +226,20 @@
     } catch {
       showError('Tu navegador no permite copiar imágenes. Usa "Descargar PNG".');
     }
+  });
+
+  // Guardar en el panel (Pro): deja el contenido y diseño listos para el panel.
+  const savePanel = $('#save-panel');
+  if (savePanel) savePanel.addEventListener('click', async () => {
+    if (!lastPayload) return;
+    const design = {
+      fg: normHex(fgHex.value) || fg.value, bg: normHex(bgHex.value) || bg.value,
+      dots: dotStyle.value, cornerSquare: cornerSquare.value, cornerDot: cornerDot.value,
+      ecl: logoData ? 'H' : eclSel.value, margin: Number(marginSel.value),
+    };
+    if (logoData && logoData.length <= 340 * 1024) { design.logo = logoData; design.logoSize = Number(logoSize.value); design.logoHideDots = logoHide.checked; }
+    try { sessionStorage.setItem('qr_pendiente', JSON.stringify({ content: lastPayload, design })); } catch { /* sin almacenamiento */ }
+    location.href = '/panel?guardar=1';
   });
 
   $('#year').textContent = String(new Date().getFullYear());
