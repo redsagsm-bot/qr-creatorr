@@ -16,6 +16,8 @@ function fakeStripe() {
       if (req.url === '/v1/checkout/sessions' && req.method === 'POST') return send({ id: 'cs_test_123', url: 'https://checkout.stripe.com/c/pay/cs_test_123' });
       if (req.url.startsWith('/v1/checkout/sessions/') && req.method === 'GET') return send({ id: 'cs_test_123', mode: 'subscription', client_reference_id: srv.userId || '1', customer: 'cus_test1', subscription: 'sub_test1' });
       if (req.url.startsWith('/v1/subscriptions/')) return send({ id: 'sub_test1', status: 'active', customer: 'cus_test1', cancel_at_period_end: false, current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400, items: { data: [{ price: { id: 'price_month', recurring: { interval: 'month' } } }] } });
+      if (req.url.startsWith('/v1/subscriptions/') && req.method === 'DELETE') return send({ id: req.url.split('/').pop(), status: 'canceled' });
+      if (req.url.startsWith('/v1/invoices')) return send({ data: [] });
       if (req.url === '/v1/billing_portal/sessions') return send({ url: 'https://billing.stripe.com/p/session/test' });
       send({});
     });
