@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi panel de códigos QR | Generador QR</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b5fff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      <span>Generador <strong>QR</strong></span>
+    </a>
+    <nav aria-label="Secciones">
+      <a href="/">Crear QR</a>
+      <a href="/panel">Mi panel</a>
+      <a href="/cuenta">Mi cuenta</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="dash-head">
+    <div>
+      <h1>Mi panel</h1>
+      <p class="hint" id="who"></p>
+    </div>
+    <div class="dash-actions">
+      <button type="button" class="btn primary" id="new-dynamic">+ QR dinámico</button>
+      <a class="btn" href="/#generador">Crear QR estático</a>
+    </div>
+  </div>
+
+  <div class="upsell" id="upsell" hidden>
+    <div>
+      <span class="badge-pro">Pro</span>
+      <strong> Activa Pro para crear QR dinámicos y ver estadísticas</strong>
+      <p>Cambia el destino de un QR ya impreso, mide sus escaneos y guarda tus códigos en tu panel. Desde $99 MXN al mes.</p>
+    </div>
+    <a class="btn primary" href="/precios">Ver planes</a>
+  </div>
+  <p class="notice err" id="page-msg" role="alert" hidden></p>
+
+  <div class="dash-grid">
+    <section class="panel" aria-label="Mis códigos QR">
+      <div class="filters">
+        <select id="filter-kind" aria-label="Filtrar por tipo">
+          <option value="">Todos</option>
+          <option value="dynamic">Dinámicos</option>
+          <option value="static">Estáticos</option>
+        </select>
+        <select id="filter-folder" aria-label="Filtrar por carpeta"><option value="">Todas las carpetas</option></select>
+        <input type="search" id="filter-text" placeholder="Buscar por nombre" aria-label="Buscar por nombre">
+      </div>
+      <div class="qr-list" id="qr-list"></div>
+      <div class="empty-state" id="empty-list" hidden>Todavía no tienes códigos QR guardados.</div>
+    </section>
+
+    <section class="panel" aria-label="Detalle del código QR" id="detail-panel">
+      <!-- Crear dinámico -->
+      <form id="form-new" hidden novalidate>
+        <h2>Nuevo QR dinámico</h2>
+        <p class="hint">El código QR apunta a un enlace corto de este sitio. Puedes cambiar el destino después sin cambiar el código impreso.</p>
+        <label class="field">Nombre
+          <input type="text" id="new-name" maxlength="80" placeholder="Menú del restaurante">
+        </label>
+        <label class="field" style="margin-top:.7rem">Destino (a dónde lleva)
+          <input type="url" id="new-dest" maxlength="2000" placeholder="https://tusitio.mx/menu">
+        </label>
+        <label class="field" style="margin-top:.7rem">Carpeta (opcional)
+          <input type="text" id="new-folder" maxlength="40" placeholder="Restaurante">
+        </label>
+        <div class="row-btns">
+          <button type="submit" class="btn primary">Crear QR dinámico</button>
+          <button type="button" class="btn ghost" id="cancel-new">Cancelar</button>
+        </div>
+        <p class="notice err" id="new-msg" role="alert" hidden></p>
+      </form>
+
+      <!-- Detalle -->
+      <div id="detail" hidden>
+        <h2 id="d-name"></h2>
+        <p><span class="tag" id="d-kind"></span><span class="tag folder" id="d-folder" hidden></span><span class="tag folder" id="d-paused" hidden>Pausado</span></p>
+        <div class="short-url" id="d-short-wrap" hidden>
+          <code id="d-short"></code>
+          <button type="button" class="btn sm" id="d-copy">Copiar</button>
+        </div>
+        <div class="detail-preview"><div class="qr" id="d-qr"></div></div>
+        <div class="row-btns">
+          <button type="button" class="btn primary sm" id="d-png">Descargar PNG</button>
+          <button type="button" class="btn sm" id="d-svg">Descargar SVG</button>
+        </div>
+
+        <form id="form-edit" novalidate style="margin-top:1rem">
+          <label class="field" id="d-dest-wrap">Destino
+            <input type="url" id="d-dest" maxlength="2000">
+          </label>
+          <div class="grid two">
+            <label class="field">Nombre
+              <input type="text" id="d-name-input" maxlength="80">
+            </label>
+            <label class="field">Carpeta
+              <input type="text" id="d-folder-input" maxlength="40">
+            </label>
+          </div>
+          <details class="customize">
+            <summary>Diseño del código</summary>
+            <div class="grid two">
+              <label class="field">Color del código
+                <span class="color-row"><input type="color" id="d-fg" value="#0b1220"></span>
+              </label>
+              <label class="field">Color de fondo
+                <span class="color-row"><input type="color" id="d-bg" value="#ffffff"></span>
+              </label>
+            </div>
+            <div class="grid two">
+              <label class="field">Forma de los puntos
+                <select id="d-dots">
+                  <option value="square">Cuadrados</option>
+                  <option value="rounded">Redondeados</option>
+                  <option value="dots">Círculos</option>
+                  <option value="classy">Elegante</option>
+                  <option value="classy-rounded">Elegante redondeado</option>
+                  <option value="extra-rounded">Muy redondeados</option>
+                </select>
+              </label>
+              <label class="field">Esquinas
+                <select id="d-corner">
+                  <option value="square">Cuadradas</option>
+                  <option value="extra-rounded">Redondeadas</option>
+                  <option value="dot">Circulares</option>
+                </select>
+              </label>
+            </div>
+            <div class="logo-box">
+              <div class="file-row"><input type="file" id="d-logo" accept="image/png,image/jpeg,image/webp" class="sr-only"><label for="d-logo" class="btn sm file-btn">Logo en el centro</label><span id="d-logo-name" class="hint">PNG, JPG o WEBP</span><button type="button" class="btn ghost sm" id="d-logo-remove" hidden>Quitar logo</button></div>
+            </div>
+          </details>
+          <div class="row-btns">
+            <button type="submit" class="btn primary">Guardar cambios</button>
+            <button type="button" class="btn" id="d-pause">Pausar</button>
+            <button type="button" class="btn danger" id="d-delete">Eliminar</button>
+          </div>
+          <p class="notice" id="edit-msg" role="status" hidden></p>
+        </form>
+
+        <div class="stats" id="stats" hidden>
+          <h3 style="margin:0 0 .6rem">Estadísticas de escaneos <span class="hint">(últimos 30 días)</span></h3>
+          <div class="kpis">
+            <div class="kpi"><b id="k-period">0</b><span>Escaneos</span></div>
+            <div class="kpi"><b id="k-uniques">0</b><span>Visitantes aprox.</span></div>
+            <div class="kpi"><b id="k-total">0</b><span>Total histórico</span></div>
+          </div>
+          <canvas class="chart" id="chart" aria-label="Escaneos por día"></canvas>
+          <div class="breakdowns">
+            <div class="breakdown"><h4>Países</h4><div id="b-countries"></div></div>
+            <div class="breakdown"><h4>Ciudades</h4><div id="b-cities"></div></div>
+            <div class="breakdown"><h4>Dispositivos</h4><div id="b-devices"></div></div>
+            <div class="breakdown"><h4>Sistema operativo</h4><div id="b-os"></div></div>
+          </div>
+          <p class="hint">Privacidad: no guardamos direcciones IP; usamos un identificador anónimo que cambia cada día para estimar visitantes. La ubicación es aproximada (a nivel ciudad).</p>
+        </div>
+      </div>
+
+      <div class="empty-state" id="detail-empty">Elige un código QR de la lista o crea uno dinámico.</div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>© <span data-year>2026</span> Generador QR.</p>
+    <p class="footer-links"><a href="/precios">Precios</a> · <a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></p>
+    <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
+  </div>
+</footer>
+
+<script src="/vendor/qr-code-styling.js" defer></script>
+<script src="/js/common.js" defer></script>
+<script src="/js/panel.js" defer></script>
+</body>
+</html>

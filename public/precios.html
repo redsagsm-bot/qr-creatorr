@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Precios: plan Gratis y Pro con QR dinámicos | Generador QR</title>
+<meta name="description" content="Compara el plan Gratis y el plan Pro de Generador QR. Pro incluye códigos QR dinámicos con destino editable, estadísticas de escaneos y panel para organizar tus QR. Mensual o anual en pesos mexicanos.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_MX">
+<meta property="og:site_name" content="Generador QR">
+<meta property="og:title" content="Precios: plan Gratis y Pro con QR dinámicos | Generador QR">
+<meta property="og:description" content="Compara el plan Gratis y el plan Pro de Generador QR. Pro incluye códigos QR dinámicos con destino editable, estadísticas de escaneos y panel para organizar tus QR. Mensual o anual en pesos mexicanos.">
+<meta property="og:image" content="/img/og-image.png">
+<meta name="theme-color" content="#0b5fff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      <span>Generador <strong>QR</strong></span>
+    </a>
+    <nav aria-label="Secciones">
+      <a href="/">Crear QR</a>
+      <a href="/precios">Precios</a>
+      <a href="/login" data-nav-auth>Iniciar sesión</a>
+      <a href="/registro" class="nav-cta" data-nav-register>Crear cuenta</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section class="page-title wrap">
+    <h1>Planes simples, en pesos mexicanos</h1>
+    <p>Crea códigos QR estáticos gratis, sin cuenta. Si necesitas cambiar el destino después de imprimir y ver cuántas veces lo escanean, elige Pro.</p>
+    <div class="toggle" role="group" aria-label="Periodo de cobro">
+      <button type="button" id="bill-month" aria-pressed="true">Mensual</button>
+      <button type="button" id="bill-year" aria-pressed="false">Anual <span class="save-pill" id="save-pill">Ahorra 2 meses</span></button>
+    </div>
+  </section>
+
+  <section class="wrap plans" aria-label="Planes">
+    <article class="plan">
+      <h2>Gratis</h2>
+      <p class="price">$0 <small>MXN</small></p>
+      <p class="per">Sin cuenta y sin límites</p>
+      <ul>
+        <li>Códigos QR estáticos ilimitados</li>
+        <li>URL, WhatsApp, WiFi, contacto, correo, SMS, teléfono y ubicación</li>
+        <li>Colores, formas y logo en el centro</li>
+        <li>Descarga en PNG y SVG</li>
+        <li>Se genera en tu navegador</li>
+        <li class="no">QR dinámicos con destino editable</li>
+        <li class="no">Estadísticas de escaneos</li>
+        <li class="no">Panel para guardar y organizar tus QR</li>
+      </ul>
+      <a class="btn" href="/">Crear QR gratis</a>
+    </article>
+
+    <article class="plan featured">
+      <span class="badge-pro">Pro</span>
+      <h2>Pro</h2>
+      <p class="price"><span id="pro-price">$99</span> <small>MXN</small></p>
+      <p class="per" id="pro-per">por mes</p>
+      <ul>
+        <li>Todo lo del plan Gratis</li>
+        <li><strong>QR dinámicos:</strong> cambia el destino cuando quieras sin reimprimir</li>
+        <li><strong>Estadísticas:</strong> escaneos por día, país, ciudad, dispositivo y sistema</li>
+        <li>Panel para guardar y organizar tus códigos QR</li>
+        <li>Pausa un QR dinámico cuando quieras</li>
+        <li>Sin anuncios</li>
+        <li>Cancela cuando quieras desde tu cuenta</li>
+      </ul>
+      <button type="button" class="btn primary" id="buy-pro">Suscribirme a Pro</button>
+      <p class="hint" id="bill-note"></p>
+      <p class="notice err" id="buy-error" role="alert" hidden></p>
+      <p class="hint" id="buy-hint">Pago seguro con tarjeta a través de Stripe. Puedes cancelar cuando quieras.</p>
+    </article>
+  </section>
+
+  <section class="wrap compare">
+    <h2 style="text-align:center">Comparación</h2>
+    <table>
+      <thead><tr><th>Función</th><th>Gratis</th><th>Pro</th></tr></thead>
+      <tbody>
+        <tr><td>Códigos QR estáticos</td><td>Ilimitados</td><td>Ilimitados</td></tr>
+        <tr><td>Personalización y logo</td><td>Sí</td><td>Sí</td></tr>
+        <tr><td>Descarga PNG / SVG</td><td>Sí</td><td>Sí</td></tr>
+        <tr><td>Cuenta y panel</td><td>Opcional</td><td>Sí</td></tr>
+        <tr><td>Guardar y organizar QR</td><td>No</td><td>Sí</td></tr>
+        <tr><td>QR dinámicos (destino editable)</td><td>No</td><td>Sí</td></tr>
+        <tr><td>Estadísticas de escaneos</td><td>No</td><td>Sí</td></tr>
+        <tr><td>Anuncios</td><td>Puede mostrar</td><td>Sin anuncios</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>© <span data-year>2026</span> Generador QR.</p>
+    <p class="footer-links"><a href="/precios">Precios</a> · <a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></p>
+    <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
+  </div>
+</footer>
+<script src="/js/common.js" defer></script>
+<script src="/js/precios.js" defer></script>
+</body></html>
