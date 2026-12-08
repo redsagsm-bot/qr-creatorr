@@ -15,6 +15,7 @@ const { createStripeClient, verifyWebhook, keyLooksValid } = require('./lib/stri
 const billing = require('./lib/billing');
 const AN = require('./lib/analytics');
 const { sendMail } = require('./lib/smtp');
+const ADM = require('./lib/admin');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -181,6 +182,7 @@ function publicUser(u) {
       manual: !!u.manual_pro,
     },
     hasCustomer: !!u.stripe_customer_id,
+    admin: ADM.isAdmin(u),
   };
 }
 
@@ -295,8 +297,12 @@ async function handleStripeEvent(event) {
       const subId = typeof obj.subscription === 'string' ? obj.subscription : obj.subscription && obj.subscription.id;
       if (subId) db.prepare("UPDATE users SET sub_status = 'past_due' WHERE sub_id = ? AND sub_status IN ('active','trialing')").run(subId);
       else if (obj.customer) db.prepare("UPDATE users SET sub_status = 'past_due' WHERE stripe_customer_id = ? AND sub_status IN ('active','trialing')").run(String(obj.customer));
+      ADM.recordInvoice(db, obj, 'failed');
       return;
     }
+    case 'invoice.paid':
+      ADM.recordInvoice(db, obj, 'paid');
+      return;
     default:
   }
 }
@@ -364,6 +370,7 @@ async function api(req, res, pathname, url) {
     if (pp) return json(res, 400, { error: pp });
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) return json(res, 409, { error: 'Ya existe una cuenta con ese correo. Inicia sesión.' });
     const r = db.prepare('INSERT INTO users (email, pass_hash, created_at) VALUES (?, ?, ?)').run(email, A.hashPassword(b.password), Date.now());
+    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), Number(r.lastInsertRowid));
     const token = A.createSession(db, Number(r.lastInsertRowid));
     const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
     return json(res, 201, { user: publicUser(u) }, { 'Set-Cookie': sessionCookies(req, token) });
@@ -382,6 +389,7 @@ async function api(req, res, pathname, url) {
       return json(res, 401, { error: 'Correo o contraseña incorrectos.' });
     }
     loginLimiter.reset(emKey);
+    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), u.id);
     const token = A.createSession(db, u.id);
     return json(res, 200, { user: publicUser(u) }, { 'Set-Cookie': sessionCookies(req, token) });
   }
@@ -586,6 +594,51 @@ async function api(req, res, pathname, url) {
   }
 
   // Operaciones de administración (solo si OPS_TOKEN está configurado): dar/quitar Pro de prueba y borrar cuentas de prueba.
+  // ---- Panel de administración (solo correos en ADMIN_EMAILS)
+  if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) {
+    const admin = A.sessionUser(db, req);
+    if (!admin) return json(res, 401, { error: 'Inicia sesión.' });
+    if (!ADM.isAdmin(admin)) return json(res, 404, { error: 'No encontrado' });
+
+    if (pathname === '/api/admin/summary' && method === 'GET') return json(res, 200, ADM.summary(db));
+    if (pathname === '/api/admin/users' && method === 'GET') return json(res, 200, { users: ADM.listUsers(db, url.searchParams.get('q') || '') });
+    if (pathname === '/api/admin/payments' && method === 'GET') return json(res, 200, await ADM.recentPayments(db, stripe));
+
+    const mU = /^\/api\/admin\/users\/(\d+)(\/pro)?$/.exec(pathname);
+    if (mU) {
+      const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(mU[1]));
+      if (!target) return json(res, 404, { error: 'No encontramos ese usuario.' });
+      if (mU[2] === '/pro' && method === 'POST') {
+        const b = await readJson(req);
+        db.prepare('UPDATE users SET manual_pro = ? WHERE id = ?').run(b.manual ? 1 : 0, target.id);
+        return json(res, 200, { ok: true, users: ADM.listUsers(db, target.email) });
+      }
+      if (!mU[2] && method === 'DELETE') {
+        if (target.id === admin.id) return json(res, 400, { error: 'No puedes eliminar tu propia cuenta de administrador desde aquí.' });
+        const b = await readJson(req);
+        if (String(b.confirm_email || '').trim().toLowerCase() !== target.email) return json(res, 400, { error: 'La confirmación no coincide con el correo del usuario.' });
+        let canceled = false;
+        const activeSub = target.sub_id && ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'].includes(target.sub_status);
+        if (activeSub) {
+          if (!stripe) return json(res, 502, { error: 'El usuario tiene una suscripción activa pero Stripe no está configurado. No se eliminó.' });
+          try {
+            await stripe.call('DELETE', '/v1/subscriptions/' + encodeURIComponent(target.sub_id));
+            canceled = true;
+          } catch (e) {
+            if (e.status !== 404) {
+              console.error('[admin] no se pudo cancelar la suscripción:', e.message);
+              return json(res, 502, { error: 'No se pudo cancelar la suscripción en Stripe, así que no se eliminó el usuario. ' + e.message });
+            }
+          }
+        }
+        db.prepare('UPDATE payments SET user_id = NULL, email = COALESCE(email, ?) WHERE user_id = ?').run(target.email, target.id);
+        db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // cascada: sesiones, QR y escaneos
+        return json(res, 200, { ok: true, canceledSubscription: canceled });
+      }
+    }
+    return json(res, 404, { error: 'No encontrado' });
+  }
+
   if (pathname === '/api/ops' && method === 'POST') {
     const tok = process.env.OPS_TOKEN || '';
     const given = String(req.headers['x-ops-token'] || '');
@@ -663,6 +716,14 @@ async function handler(req, res) {
   if (mR) return handleShortLink(req, res, mR[1]);
   if (pathname === '/index.html') return redirect(res, '/', 301);
   if (pathname === '/') return serveHtml(req, res, 'index.html');
+  if (pathname === '/admin' || pathname === '/admin.html') {
+    const u = A.sessionUser(db, req);
+    if (!u) return redirect(res, '/login?next=/admin', 302);
+    if (!ADM.isAdmin(u)) return serveFile(res, '404.html', 404);
+    if (pathname === '/admin.html') return redirect(res, '/admin', 301);
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return serveFile(res, 'admin.html');
+  }
   if (PAGES[pathname]) return serveHtml(req, res, PAGES[pathname]);
   const mHtml = /^\/([a-z-]+)\.html$/.exec(pathname);
   if (mHtml && PAGES['/' + mHtml[1]]) return redirect(res, '/' + mHtml[1], 301);
