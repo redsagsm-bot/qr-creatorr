@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi cuenta | Generador QR</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b5fff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      <span>Generador <strong>QR</strong></span>
+    </a>
+    <nav aria-label="Secciones">
+      <a href="/">Crear QR</a>
+      <a href="/panel">Mi panel</a>
+      <a href="/cuenta">Mi cuenta</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="dash-head"><h1>Mi cuenta</h1><button type="button" class="btn" id="logout">Cerrar sesión</button></div>
+  <p class="notice ok" id="pay-msg" role="status" hidden></p>
+
+  <div class="account-grid">
+    <section class="panel">
+      <h2>Plan</h2>
+      <div class="kv"><span>Correo</span><span id="a-email">—</span></div>
+      <div class="kv"><span>Plan actual</span><span id="a-plan">—</span></div>
+      <div class="kv"><span>Estado de la suscripción</span><span id="a-status">—</span></div>
+      <div class="kv"><span>Periodo</span><span id="a-interval">—</span></div>
+      <div class="kv"><span id="a-renew-label">Próxima renovación</span><span id="a-renew">—</span></div>
+      <div class="row-btns">
+        <a class="btn primary" href="/precios" id="a-upgrade">Mejorar a Pro</a>
+        <button type="button" class="btn" id="a-portal" hidden>Administrar suscripción</button>
+      </div>
+      <p class="hint">En el portal de Stripe puedes cambiar tu tarjeta, cambiar entre mensual y anual, ver facturas o cancelar.</p>
+      <p class="notice err" id="a-msg" role="alert" hidden></p>
+    </section>
+
+    <section class="panel">
+      <h2>Cambiar contraseña</h2>
+      <form id="form-pass" novalidate>
+        <label class="field">Contraseña actual
+          <input type="password" id="p-actual" autocomplete="current-password">
+        </label>
+        <label class="field" style="margin-top:.7rem">Nueva contraseña
+          <input type="password" id="p-nueva" autocomplete="new-password" minlength="8">
+        </label>
+        <div class="row-btns"><button type="submit" class="btn primary">Cambiar contraseña</button></div>
+        <p class="notice" id="p-msg" role="status" hidden></p>
+      </form>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>© <span data-year>2026</span> Generador QR.</p>
+    <p class="footer-links"><a href="/precios">Precios</a> · <a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></p>
+    <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
+  </div>
+</footer>
+<script src="/js/common.js" defer></script>
+<script src="/js/cuenta.js" defer></script>
+</body>
+</html>

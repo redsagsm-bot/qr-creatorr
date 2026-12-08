@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recuperar contraseña | Generador QR</title>
+<meta name="robots" content="noindex, follow">
+<meta name="theme-color" content="#0b5fff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      <span>Generador <strong>QR</strong></span>
+    </a>
+    <nav aria-label="Secciones">
+      <a href="/">Crear QR</a>
+      <a href="/precios">Precios</a>
+    </nav>
+  </div>
+</header>
+<main class="narrow">
+  <section class="auth-card">
+    <h1>Recupera tu contraseña</h1>
+    <p class="sub">Te enviaremos un enlace a tu correo.</p>
+
+    <form id="form-recuperar" novalidate>
+      <label class="field">Correo electrónico
+        <input type="email" id="email" name="email" autocomplete="email" required>
+      </label>
+      <button type="submit" class="btn primary">Enviar enlace</button>
+    </form>
+    <p class="notice err" id="msg" role="alert" hidden></p>
+
+    <p class="auth-alt"><a href="/login">Volver a iniciar sesión</a></p>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>© <span data-year>2026</span> Generador QR.</p>
+    <p class="footer-links"><a href="/precios">Precios</a> · <a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></p>
+    <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
+  </div>
+</footer>
+<script src="/js/common.js" defer></script>
+<script src="/js/auth.js" defer></script>
+</body>
+</html>
