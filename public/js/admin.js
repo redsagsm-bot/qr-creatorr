@@ -28,7 +28,7 @@
     const d = r.data;
     $('#c-users').textContent = d.totalUsers;
     $('#c-pro').textContent = d.proUsers;
-    $('#c-pro-split').textContent = `${d.proMonthly} mensual · ${d.proAnnual} anual` + (d.proManualOnly ? ` · ${d.proManualOnly} cortesía` : '');
+    $('#c-pro-split').textContent = `${d.proMonthly} mensual · ${d.proQuarterly || 0} trimestral · ${d.proAnnual} anual` + (d.proManualOnly ? ` · ${d.proManualOnly} cortesía` : '');
     $('#c-week').textContent = d.newThisWeek;
     $('#c-month').textContent = d.newThisMonth;
     $('#c-mrr').textContent = money(d.mrrMxn);
@@ -68,7 +68,7 @@
         el('td', { text: u.email + (u.isAdmin ? ' (admin)' : '') }),
         el('td', { text: fmtDay(u.createdAt) }),
         el('td', {}, plan),
-        el('td', { text: subText + (u.interval ? ' · ' + (u.interval === 'year' ? 'anual' : 'mensual') : '') }),
+        el('td', { text: subText + (u.interval ? ' · ' + (u.interval === 'year' ? 'anual' : u.interval === 'quarter' ? 'trimestral' : 'mensual') : '') }),
         el('td', { text: u.periodEnd ? fmtDay(u.periodEnd * 1000) : '—' }),
         el('td', { text: String(u.qrCount) }),
         el('td', { text: String(u.scanCount) }),
@@ -119,7 +119,7 @@
         el('td', { text: fmtDayTime(p.createdAt) }),
         el('td', { text: p.email || '—' }),
         el('td', { text: money(p.amount) + ' ' + p.currency }),
-        el('td', { text: p.interval === 'year' ? 'Anual' : p.interval === 'month' ? 'Mensual' : '—' }),
+        el('td', { text: p.interval === 'year' ? 'Anual' : p.interval === 'quarter' ? 'Trimestral' : p.interval === 'month' ? 'Mensual' : '—' }),
         el('td', {}, pill(st[0], st[1])),
         el('td', {}, p.stripeUrl ? el('a', { href: p.stripeUrl, target: '_blank', rel: 'noopener', text: 'Ver cliente' }) : '—')));
     }

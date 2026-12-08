@@ -8,7 +8,7 @@
 
   function safeNext(v) { return v && /^\/[a-z-]*$/.test(v) ? v : null; }
   function afterAuth(user) {
-    if (plan === 'month' || plan === 'year') return '/precios?plan=' + plan + '&continuar=1';
+    if (['month', 'quarter', 'year'].includes(plan)) return '/precios?plan=' + plan + '&continuar=1';
     if (safeNext(next)) return safeNext(next);
     return user && user.pro ? '/panel' : '/panel';
   }
