@@ -72,6 +72,7 @@
         el('td', { text: u.periodEnd ? fmtDay(u.periodEnd * 1000) : '—' }),
         el('td', { text: String(u.qrCount) }),
         el('td', { text: String(u.scanCount) }),
+        el('td', { text: (u.pro || u.isAdmin || u.freeLimit === null) ? u.freeUsed + ' (sin límite)' : u.freeUsed + ' / ' + u.freeLimit }),
         el('td', { text: fmtDayTime(u.lastLoginAt) }),
         actions));
     }

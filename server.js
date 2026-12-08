@@ -16,6 +16,7 @@ const billing = require('./lib/billing');
 const AN = require('./lib/analytics');
 const { sendMail } = require('./lib/smtp');
 const ADM = require('./lib/admin');
+const FREE = require('./lib/free');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -24,6 +25,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 if (process.env.NODE_TEST_CONTEXT && !process.env.DATA_DIR) process.env.DATA_DIR = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'qr-test-'));
 const db = openDb();
 const SECRET = appSecret(db);
+FREE.migrate(db);
 const stripe = keyLooksValid(process.env.STRIPE_SECRET_KEY) ? createStripeClient({ secretKey: process.env.STRIPE_SECRET_KEY, baseUrl: process.env.STRIPE_API_BASE || undefined }) : null;
 
 const TYPES = {
@@ -167,6 +169,19 @@ function csrfOk(req) {
 const loginLimiter = A.createRateLimiter({ limit: 10, windowMs: 15 * 60e3 });
 const registerLimiter = A.createRateLimiter({ limit: Number(process.env.REGISTER_RATE_LIMIT) || 8, windowMs: 60 * 60e3 });
 const resetLimiter = A.createRateLimiter({ limit: 5, windowMs: 60 * 60e3 });
+
+// Contexto del límite de códigos gratis: cuenta, cookie anónima firmada e IP con hash.
+function freeCtx(req) {
+  const user = A.sessionUser(db, req);
+  return {
+    user,
+    userId: user ? user.id : null,
+    anonId: FREE.readAnonId(SECRET, req),
+    ipH: FREE.ipHash(SECRET, A.clientIp(req)),
+    unlimited: FREE.unlimitedFor(user, ADM.isAdmin(user)),
+  };
+}
+function freeLimitJson(limit) { return Number.isFinite(limit) ? limit : null; }
 
 function publicUser(u) {
   if (!u) return null;
@@ -351,6 +366,7 @@ async function api(req, res, pathname, url) {
       annual: amt.year / 100,
       resetAvailable: smtpConfigured(),
       freeDynamicLimit: dynamicLimit(),
+      freeQrLimit: freeLimitJson(FREE.freeLimit()),
       baseUrl: baseUrl(req),
     });
   }
@@ -371,6 +387,7 @@ async function api(req, res, pathname, url) {
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) return json(res, 409, { error: 'Ya existe una cuenta con ese correo. Inicia sesión.' });
     const r = db.prepare('INSERT INTO users (email, pass_hash, created_at) VALUES (?, ?, ?)').run(email, A.hashPassword(b.password), Date.now());
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), Number(r.lastInsertRowid));
+    FREE.carryOver(db, Number(r.lastInsertRowid), { anonId: FREE.readAnonId(SECRET, req), ipH: FREE.ipHash(SECRET, A.clientIp(req)) });
     const token = A.createSession(db, Number(r.lastInsertRowid));
     const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
     return json(res, 201, { user: publicUser(u) }, { 'Set-Cookie': sessionCookies(req, token) });
@@ -390,6 +407,7 @@ async function api(req, res, pathname, url) {
     }
     loginLimiter.reset(emKey);
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), u.id);
+    FREE.carryOver(db, u.id, { anonId: FREE.readAnonId(SECRET, req), ipH: FREE.ipHash(SECRET, A.clientIp(req)) });
     const token = A.createSession(db, u.id);
     return json(res, 200, { user: publicUser(u) }, { 'Set-Cookie': sessionCookies(req, token) });
   }
@@ -445,6 +463,28 @@ async function api(req, res, pathname, url) {
   }
 
   // ---- QR guardados
+  // ---- Límite de códigos QR gratis
+  if (pathname === '/api/free' && method === 'GET') {
+    return json(res, 200, FREE.status(db, freeCtx(req)));
+  }
+  if (pathname === '/api/free/descargar' && method === 'POST') {
+    const b = await readJson(req, 4096);
+    if (!FREE.validFp(b.fp)) return json(res, 400, { error: 'Solicitud inválida.' });
+    const ctx = freeCtx(req);
+    const extra = {};
+    if (!ctx.anonId) {
+      // Primera visita: se emite la cookie firmada y ya se usa para este conteo.
+      const cookieValue = FREE.newAnonCookie(SECRET);
+      ctx.anonId = cookieValue.split('.')[0];
+      extra['Set-Cookie'] = FREE.anonCookieHeader(cookieValue, A.isSecure(req));
+    }
+    const out = FREE.authorize(db, SECRET, ctx, b.fp);
+    if (!out.ok) {
+      return json(res, 402, Object.assign({ error: 'Ya usaste tus ' + out.limit + ' códigos gratis. Suscríbete para generar más.', code: 'limite_gratis', upgrade: true }, out), extra);
+    }
+    return json(res, 200, out, extra);
+  }
+
   if (pathname === '/api/qr' && method === 'GET') {
     const u = requireUser(req, res); if (!u) return;
     const rows = db.prepare(`SELECT q.*, (SELECT COUNT(*) FROM scans s WHERE s.qr_id = q.id) AS scans FROM qr_codes q WHERE q.user_id = ? ORDER BY q.updated_at DESC`).all(u.id);
