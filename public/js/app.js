@@ -214,11 +214,112 @@
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
-  dlPng.addEventListener('click', async () => { try { saveBlob(await exportBlob('png'), 'codigo-qr.png'); } catch { showError('No se pudo generar el PNG.'); } });
-  dlSvg.addEventListener('click', async () => { try { saveBlob(await exportBlob('svg'), 'codigo-qr.svg'); } catch { showError('No se pudo generar el SVG.'); } });
+  // ---- Límite de códigos gratis: el servidor autoriza y cuenta cada descarga.
+  const C = window.QRCommon;
+  const counter = $('#free-counter');
+  const modal = $('#limit-modal');
+  let freeState = null;
+
+  async function sha256Hex(text) {
+    try {
+      if (window.crypto && crypto.subtle) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch { /* usamos la alternativa */ }
+    // Alternativa simple (cyrb53 con 4 semillas) cuando el navegador no tiene crypto.subtle.
+    let out = '';
+    for (let seed = 1; seed <= 4; seed++) {
+      let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+      for (let i = 0; i < text.length; i++) { const ch = text.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      out += ((h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0'));
+    }
+    return out;
+  }
+  // Huella del código: contenido y diseño, sin tamaño ni formato (PNG y SVG del mismo QR cuentan una vez).
+  function fingerprint() {
+    return sha256Hex(JSON.stringify([lastPayload, normHex(fgHex.value) || fg.value, normHex(bgHex.value) || bg.value, dotStyle.value, cornerSquare.value, cornerDot.value, logoData ? 'H' : eclSel.value, marginSel.value, logoData]));
+  }
+
+  function renderCounter() {
+    if (!counter) return;
+    const st = freeState;
+    if (!st || st.unlimited) { counter.hidden = true; return; }
+    counter.hidden = false;
+    counter.classList.toggle('empty', st.remaining <= 0);
+    counter.replaceChildren();
+    if (st.remaining <= 0) {
+      counter.append(el('strong', { text: 'Ya usaste tus ' + st.limit + (st.limit === 1 ? ' código gratis' : ' códigos gratis') }), ' ', el('a', { href: '/precios', text: 'Suscríbete para generar más' }));
+    } else {
+      const n = st.remaining;
+      counter.append(el('strong', { text: 'Te ' + (n === 1 ? 'queda 1 código gratis' : 'quedan ' + n + ' códigos gratis') }), ' de ' + st.limit + '. ', el('a', { href: '/precios', text: 'Ver plan Pro' }));
+    }
+  }
+  async function loadFree() {
+    try {
+      const r = await C.api('GET', '/api/free');
+      if (r.ok) { freeState = r.data; renderCounter(); }
+    } catch { /* sin contador */ }
+  }
+
+  async function showLimitModal(info) {
+    if (!modal) return;
+    const cfg = await C.config().catch(() => ({}));
+    const loggedIn = !!(info && info.loggedIn);
+    const lead = $('#limit-lead');
+    lead.textContent = loggedIn ? 'Tu cuenta gratuita incluye ' + (info.limit || 2) + ' códigos. Para seguir creando códigos QR, suscríbete a Pro. Cancelas cuando quieras.' : 'Crea una cuenta y suscríbete para seguir creando códigos QR. Cancelas cuando quieras.';
+    const prices = $('#limit-prices');
+    prices.replaceChildren();
+    if (cfg.monthly && cfg.annual) {
+      const save = cfg.monthly * 12 - cfg.annual;
+      prices.append(el('span', { text: C.fmtMoney(cfg.monthly) + ' MXN al mes' }), ' o ', el('span', { text: C.fmtMoney(cfg.annual) + ' MXN al año' }));
+      if (save > 0) prices.append(el('small', { text: 'Con el plan anual ahorras ' + C.fmtMoney(save) + ' al año.' }));
+    }
+    const cta = $('#limit-cta');
+    if (loggedIn) { cta.textContent = 'Suscribirme a Pro'; cta.href = '/precios'; $('#limit-plans').hidden = true; $('#limit-login').hidden = true; }
+    else { cta.textContent = 'Crear cuenta y suscribirme'; cta.href = '/registro?next=/precios'; $('#limit-plans').hidden = false; $('#limit-login').hidden = false; }
+    modal.hidden = false;
+    modal.dataset.prevFocus = '';
+    const box = modal.querySelector('.modal');
+    box.focus();
+  }
+  function hideLimitModal() { if (modal) modal.hidden = true; }
+  if (modal) {
+    $('#limit-close').addEventListener('click', hideLimitModal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) hideLimitModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) hideLimitModal(); });
+  }
+
+  // Pide permiso al servidor antes de entregar un archivo. Si no hay permiso, muestra el aviso.
+  async function authorizeDownload() {
+    if (!lastPayload) return false;
+    let r;
+    try {
+      r = await C.api('POST', '/api/free/descargar', { fp: await fingerprint() });
+    } catch {
+      showError('No pudimos verificar tu límite de códigos gratis. Revisa tu conexión e inténtalo de nuevo.');
+      return false;
+    }
+    if (r.ok) { freeState = r.data; renderCounter(); return true; }
+    if (r.status === 402) { freeState = r.data; renderCounter(); showLimitModal(r.data); return false; }
+    if (r.status === 403) { showError('Recarga la página e inténtalo de nuevo.'); return false; }
+    showError('No pudimos verificar tu límite de códigos gratis. Inténtalo de nuevo.');
+    return false;
+  }
+
+  dlPng.addEventListener('click', async () => { if (!(await authorizeDownload())) return; try { saveBlob(await exportBlob('png'), 'codigo-qr.png'); } catch { showError('No se pudo generar el PNG.'); } });
+  dlSvg.addEventListener('click', async () => { if (!(await authorizeDownload())) return; try { saveBlob(await exportBlob('svg'), 'codigo-qr.svg'); } catch { showError('No se pudo generar el SVG.'); } });
   copyBtn.addEventListener('click', async () => {
     try {
       if (!navigator.clipboard || typeof ClipboardItem === 'undefined') throw new Error('unsupported');
+    } catch {
+      showError('Tu navegador no permite copiar imágenes. Usa "Descargar PNG".');
+      return;
+    }
+    if (!(await authorizeDownload())) return;
+    try {
       const blob = await exportBlob('png');
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       const old = copyBtn.textContent; copyBtn.textContent = '¡Copiado!';
@@ -245,4 +346,5 @@
   $('#year').textContent = String(new Date().getFullYear());
   renderFields();
   render();
+  loadFree();
 })();

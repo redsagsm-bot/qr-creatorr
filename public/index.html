@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Generador de códigos QR gratis: URL, WhatsApp, WiFi y más | Generador QR</title>
-<meta name="description" content="Crea códigos QR gratis para URL, WhatsApp, WiFi, contacto (vCard), correo, SMS, teléfono y ubicación. Personaliza colores, formas y logo, y descarga en PNG o SVG. Todo se genera en tu navegador.">
+<meta name="description" content="Crea tus primeros 2 códigos QR gratis para URL, WhatsApp, WiFi, contacto (vCard), correo, SMS, teléfono y ubicación. Personaliza colores, formas y logo, y descarga en PNG o SVG. Para más códigos, plan Pro.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_MX">
 <meta property="og:site_name" content="Generador QR">
 <meta property="og:title" content="Generador de códigos QR gratis: URL, WhatsApp, WiFi y más">
-<meta property="og:description" content="Crea y personaliza códigos QR gratis en segundos. Descarga en PNG o SVG. Sin registro y sin guardar tus datos.">
+<meta property="og:description" content="Crea y personaliza códigos QR en segundos. Tus primeros 2 códigos son gratis, sin registro. Descarga en PNG o SVG.">
 <meta property="og:image" content="/img/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Generador de códigos QR gratis">
-<meta name="twitter:description" content="Crea y personaliza códigos QR gratis en segundos. Descarga en PNG o SVG.">
+<meta name="twitter:description" content="Crea y personaliza códigos QR en segundos. Tus primeros 2 códigos son gratis.">
 <meta name="twitter:image" content="/img/og-image.png">
 <meta name="theme-color" content="#0b5fff">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -42,7 +42,7 @@
   "@context": "https://schema.org",
   "@type": "FAQPage",
   "mainEntity": [
-    { "@type": "Question", "name": "¿Es gratis generar códigos QR?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Puedes crear y descargar códigos QR gratis, sin registro y sin límites de uso." } },
+    { "@type": "Question", "name": "¿Es gratis generar códigos QR?", "acceptedAnswer": { "@type": "Answer", "text": "Sí, tus primeros 2 códigos QR son gratis y sin registro. Si necesitas más, suscríbete al plan Pro (mensual o anual) y genera códigos sin límite." } },
     { "@type": "Question", "name": "¿Se guardan los datos que escribo?", "acceptedAnswer": { "@type": "Answer", "text": "No. El código QR se genera en tu navegador; lo que escribes y el logo que subes nunca se envían a nuestros servidores." } },
     { "@type": "Question", "name": "¿Los códigos QR caducan?", "acceptedAnswer": { "@type": "Answer", "text": "No. Son códigos QR estáticos: la información queda dentro del código, así que funcionan siempre y no dependen de un servicio externo." } },
     { "@type": "Question", "name": "¿Puedo poner mi logo en el centro?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Al subir un logo usamos el nivel de corrección de errores alto (H) para que el código se siga leyendo." } },
@@ -71,6 +71,7 @@
   <section class="hero wrap">
     <h1>Generador de códigos QR gratis</h1>
     <p>Crea códigos QR para tu sitio web, WhatsApp, WiFi, contacto, correo, SMS y ubicación. Personalízalos con tus colores y tu logo, y descárgalos en PNG o SVG.</p>
+    <p class="hero-free"><strong>Tus primeros <span data-free-limit>2</span> códigos son gratis</strong>, sin registro. Para más, elige un <a href="/precios">plan Pro</a>.</p>
   </section>
 
   <!-- Espacio reservado para anuncios (desactivado). Para activarlo: quita el atributo hidden y el comentario del bloque de AdSense. -->
@@ -175,7 +176,8 @@
         <button type="button" class="btn ghost" id="copy" disabled>Copiar imagen</button>
         <button type="button" class="btn pro" id="save-panel" disabled>Guardar en mi panel</button>
       </div>
-      <p class="privacy"><strong>Privacidad:</strong> tu código se genera en tu navegador. Lo que escribes y el logo que subes no se envían ni se guardan en ningún servidor.</p>
+      <p class="free-counter" id="free-counter" role="status" hidden></p>
+      <p class="privacy"><strong>Privacidad:</strong> tu código se genera en tu navegador. Lo que escribes y el logo que subes no se envían ni se guardan en ningún servidor. Solo contamos cuántos códigos descargas, sin ver su contenido.</p>
     </aside>
   </section>
 
@@ -207,7 +209,7 @@
 
   <section id="faq" class="wrap faq">
     <h2>Preguntas frecuentes</h2>
-    <details><summary>¿Es gratis generar códigos QR?</summary><p>Sí. Puedes crear y descargar códigos QR gratis, sin registro y sin límites de uso.</p></details>
+    <details><summary>¿Es gratis generar códigos QR?</summary><p>Sí, tus primeros <span data-free-limit>2</span> códigos QR son gratis y sin registro. Si necesitas más, suscríbete al plan Pro (mensual o anual) y genera códigos sin límite.</p></details>
     <details><summary>¿Se guardan los datos que escribo?</summary><p>No. El código QR se genera en tu navegador; lo que escribes y el logo que subes nunca se envían a nuestros servidores.</p></details>
     <details><summary>¿Los códigos QR caducan?</summary><p>No. Son códigos QR estáticos: la información queda dentro del código, así que funcionan siempre y no dependen de un servicio externo.</p></details>
     <details><summary>¿Puedo poner mi logo en el centro?</summary><p>Sí. Al subir un logo usamos el nivel de corrección de errores alto (H) para que el código se siga leyendo. Usa un logo sencillo y no demasiado grande.</p></details>
@@ -223,6 +225,28 @@
     <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
   </div>
 </footer>
+
+
+<div class="modal-backdrop" id="limit-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="limit-title" tabindex="-1">
+    <button type="button" class="modal-close" id="limit-close" aria-label="Cerrar">×</button>
+    <p class="modal-emoji" aria-hidden="true">🔒</p>
+    <h2 id="limit-title">Ya usaste tus <span data-free-limit>2</span> códigos gratis</h2>
+    <p class="modal-lead" id="limit-lead">Para seguir creando códigos QR, elige un plan. Cancelas cuando quieras.</p>
+    <ul class="modal-benefits">
+      <li><strong>Códigos QR ilimitados</strong> para descargar en PNG y SVG</li>
+      <li><strong>QR dinámicos:</strong> cambia el destino sin reimprimir</li>
+      <li><strong>Estadísticas</strong> de escaneos por día, país y dispositivo</li>
+      <li>Panel para guardar y organizar tus códigos, sin anuncios</li>
+    </ul>
+    <p class="modal-prices" id="limit-prices"></p>
+    <div class="modal-actions">
+      <a class="btn primary" id="limit-cta" href="/registro?next=/precios">Crear cuenta y suscribirme</a>
+      <a class="btn" id="limit-plans" href="/precios">Ver planes y precios</a>
+    </div>
+    <p class="modal-login" id="limit-login">¿Ya tienes cuenta? <a href="/login?next=/">Inicia sesión</a></p>
+  </div>
+</div>
 
 <script src="/vendor/qr-code-styling.js" defer></script>
 <script src="/js/payload.js" defer></script>

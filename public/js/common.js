@@ -56,8 +56,19 @@ window.QRCommon = (function () {
     return '$' + Number(n).toLocaleString('es-MX', { maximumFractionDigits: 0 });
   }
 
+  // Pone el límite de códigos gratis (FREE_QR_LIMIT) en los textos marcados con data-free-limit.
+  async function fillFreeLimit() {
+    const nodes = document.querySelectorAll('[data-free-limit]');
+    if (!nodes.length) return;
+    try {
+      const cfg = await config();
+      if (typeof cfg.freeQrLimit === 'number') nodes.forEach((n) => { n.textContent = String(cfg.freeQrLimit); });
+    } catch { /* se queda el texto por defecto */ }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     updateNav();
+    fillFreeLimit();
     document.querySelectorAll('[data-year]').forEach((e) => { e.textContent = String(new Date().getFullYear()); });
   });
 
