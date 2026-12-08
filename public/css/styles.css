@@ -221,3 +221,26 @@ header nav{white-space:nowrap}
 .admin-dialog{border:1px solid var(--border);border-radius:16px;padding:1.2rem;max-width:460px;width:calc(100% - 2rem);box-shadow:var(--shadow)}
 .admin-dialog::backdrop{background:rgba(15,23,42,.45)}
 .admin-dialog h2{margin:0 0 .5rem;font-size:1.2rem}
+
+/* ---- Límite de códigos gratis ---- */
+.hero-free{margin-top:.6rem!important;color:var(--ink)!important}
+.free-counter{margin:.8rem 0 0;font-size:.92rem;text-align:center;color:var(--muted);background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:.5rem .8rem}
+.free-counter strong{color:var(--brand-dark)}
+.free-counter.empty{background:#fff7ed;border-color:#fed7aa;color:#9a3412}
+.free-counter.empty strong{color:#9a3412}
+.modal-backdrop{position:fixed;inset:0;background:rgba(11,18,32,.55);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:50}
+.modal-backdrop[hidden]{display:none}
+.modal{position:relative;background:#fff;border-radius:var(--radius);box-shadow:0 24px 60px rgba(15,23,42,.35);max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:1.6rem 1.5rem 1.3rem;text-align:center;outline:none}
+.modal h2{margin:.2rem 0 .5rem;font-size:1.4rem;line-height:1.25}
+.modal-emoji{font-size:2rem;margin:0}
+.modal-lead{color:var(--muted);margin:0 0 .9rem}
+.modal-close{position:absolute;top:.5rem;right:.7rem;border:0;background:transparent;font-size:1.7rem;line-height:1;color:var(--muted);cursor:pointer;padding:.2rem .5rem;border-radius:8px}
+.modal-close:hover{background:#f1f5f9;color:var(--ink)}
+.modal-benefits{list-style:none;margin:0 0 1rem;padding:.8rem 1rem;text-align:left;background:#f8fafc;border:1px solid var(--border);border-radius:12px}
+.modal-benefits li{position:relative;padding-left:1.5rem;margin:.35rem 0;font-size:.95rem}
+.modal-benefits li::before{content:"✓";position:absolute;left:0;color:var(--accent);font-weight:800}
+.modal-prices{margin:0 0 1rem;font-size:1.05rem;font-weight:700}
+.modal-prices span{color:var(--brand-dark)}
+.modal-prices small{display:block;font-weight:400;color:var(--muted);font-size:.85rem}
+.modal-actions{display:grid;gap:.5rem}
+.modal-login{margin:.9rem 0 0;font-size:.92rem;color:var(--muted)}

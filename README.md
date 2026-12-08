@@ -31,5 +31,14 @@ Railway detecta Node y ejecuta `npm start`. La URL pública para canonical, Open
 - Cuentas con correo y contraseña (scrypt), sesión en cookie `HttpOnly`, CSRF (cookie firmada + cabecera `X-CSRF-Token`), límite de intentos de login y registro.
 - QR dinámicos: `/r/<code>` redirige (302) al destino editable. Escaneos: día, país/ciudad (ipwho.is), dispositivo y sistema; la IP solo se usa como hash diario.
 - Stripe Billing: producto **Generador QR Pro** y precios MXN mensual/anual (lookup keys `generador_qr_pro_mensual_mxn`, `generador_qr_pro_anual_mxn`). Al arrancar, si existe `STRIPE_SECRET_KEY`, el servidor busca o crea producto, precios, su propio webhook (`/api/stripe/webhook`) y una configuración propia del portal; guarda los ids y el secreto del webhook en la BD (volumen).
-- Variables: `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_ANNUAL`, `STRIPE_WEBHOOK_SECRET` (opcional), `PRO_MONTHLY_CENTAVOS` (9900), `PRO_ANNUAL_CENTAVOS` (99000), `FREE_DYNAMIC_LIMIT` (0), `SMTP_HOST/PORT/USER/PASS/FROM` (recuperación de contraseña; sin SMTP se oculta), `SESSION_SECRET`, `DATA_DIR`.
+- Variables: `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_ANNUAL`, `STRIPE_WEBHOOK_SECRET` (opcional), `PRO_MONTHLY_CENTAVOS` (9900), `PRO_ANNUAL_CENTAVOS` (99000), `FREE_DYNAMIC_LIMIT` (0), `FREE_QR_LIMIT` (2; códigos QR gratis en total por visitante o cuenta gratuita, `-1` = sin límite), `ADMIN_EMAILS`, `SMTP_HOST/PORT/USER/PASS/FROM` (recuperación de contraseña; sin SMTP se oculta), `SESSION_SECRET`, `DATA_DIR`.
 - Administración: `node scripts/admin.js grant-pro|revoke-pro|delete-user <correo>`, `list`, `stripe-info`.
+
+## Límite de códigos gratis
+
+Visitantes anónimos y cuentas gratuitas pueden descargar o copiar `FREE_QR_LIMIT` códigos QR distintos (2 por defecto). El navegador genera el QR y, antes de entregar el archivo, pide permiso a `POST /api/free/descargar` con una huella SHA-256 del contenido y diseño (nunca el contenido). El servidor cuenta huellas distintas: bajar el mismo QR en PNG y SVG cuenta una vez.
+
+- Anónimos: cookie firmada `qr_anon` (400 días) e IP con hash HMAC (IPv6 por /64, ventana de 30 días); cuenta el mayor de los dos.
+- Cuentas gratuitas: se cuenta por usuario; al registrarse o iniciar sesión se copia el uso del navegador y de la IP.
+- Pro (incluido Pro manual) y correos en `ADMIN_EMAILS`: sin límite.
+- `GET /api/free` devuelve el estado para el contador. El panel de administración muestra el uso por usuario.
