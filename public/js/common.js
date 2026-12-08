@@ -1,0 +1,57 @@
+'use strict';
+// Utilidades comunes: llamadas a la API con CSRF, sesión en la navegación.
+window.QRCommon = (function () {
+  let configPromise = null;
+  let mePromise = null;
+
+  function config() {
+    if (!configPromise) configPromise = fetch('/api/config', { credentials: 'same-origin' }).then((r) => r.json());
+    return configPromise;
+  }
+  function me(force) {
+    if (!mePromise || force) mePromise = fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => j.user || null);
+    return mePromise;
+  }
+  async function api(method, url, body) {
+    const headers = {};
+    const opts = { method, credentials: 'same-origin', headers };
+    if (method !== 'GET') {
+      const cfg = await config();
+      headers['X-CSRF-Token'] = cfg.csrf;
+      if (body !== undefined) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    }
+    const r = await fetch(url, opts);
+    let j = {};
+    try { j = await r.json(); } catch { /* sin json */ }
+    return { ok: r.ok, status: r.status, data: j };
+  }
+
+  function showNotice(el, msg, kind) {
+    if (!el) return;
+    el.textContent = msg || '';
+    el.className = 'notice ' + (kind || 'err');
+    el.hidden = !msg;
+  }
+
+  async function updateNav() {
+    const user = await me();
+    if (!user) return;
+    document.querySelectorAll('[data-nav-auth]').forEach((a) => { a.textContent = 'Mi panel'; a.href = '/panel'; });
+    document.querySelectorAll('[data-nav-register]').forEach((a) => { a.textContent = 'Mi cuenta'; a.href = '/cuenta'; });
+  }
+
+  function fmtDate(sec) {
+    if (!sec) return '—';
+    return new Date(sec * 1000).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+  function fmtMoney(n) {
+    return '$' + Number(n).toLocaleString('es-MX', { maximumFractionDigits: 0 });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    updateNav();
+    document.querySelectorAll('[data-year]').forEach((e) => { e.textContent = String(new Date().getFullYear()); });
+  });
+
+  return { config, me, api, showNotice, fmtDate, fmtMoney };
+})();
