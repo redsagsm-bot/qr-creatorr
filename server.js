@@ -1,14 +1,29 @@
 'use strict';
-// Servidor estático mínimo (sin dependencias) para el generador de códigos QR.
-// No recibe ni guarda datos: los códigos se generan en el navegador del visitante.
+// Generador de códigos QR: sitio estático + cuentas, panel, QR dinámicos con estadísticas y suscripción Pro (Stripe).
+// Sin dependencias npm: node:http, node:sqlite, fetch global.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 require('./lib/binary-assets').writeBinaryAssets(__dirname);
+
+const { openDb, appSecret, getSetting } = require('./lib/db');
+const A = require('./lib/auth');
+const { createStripeClient, verifyWebhook, keyLooksValid } = require('./lib/stripe');
+const billing = require('./lib/billing');
+const AN = require('./lib/analytics');
+const { sendMail } = require('./lib/smtp');
+
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
+
+// En pruebas usamos una base temporal aislada.
+if (process.env.NODE_TEST_CONTEXT && !process.env.DATA_DIR) process.env.DATA_DIR = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'qr-test-'));
+const db = openDb();
+const SECRET = appSecret(db);
+const stripe = keyLooksValid(process.env.STRIPE_SECRET_KEY) ? createStripeClient({ secretKey: process.env.STRIPE_SECRET_KEY, baseUrl: process.env.STRIPE_API_BASE || undefined }) : null;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -24,26 +39,39 @@ const TYPES = {
 };
 
 function baseUrl(req) {
-  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/+$/, '');
-  if (process.env.RAILWAY_PUBLIC_DOMAIN) return 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN;
+  const p = billing.publicUrl();
+  if (p) return p;
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
   const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
   return proto + '://' + host;
 }
 
-function securityHeaders(res) {
+function smtpConfigured() {
+  const h = process.env.SMTP_HOST || '';
+  return !!h && !h.includes('${{');
+}
+function stripeConfigured() { return !!stripe; }
+
+function securityHeaders(res, { redirect = false } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  // Sin scripts de terceros: todo el JS y CSS es propio.
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'");
+  // Sin scripts de terceros: todo el JS y CSS es propio. Los pagos ocurren en la página de Stripe (redirección).
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
 }
 
 function send(res, status, body, type, extra = {}) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
   res.writeHead(status, { 'Content-Type': type, 'Content-Length': buf.length, ...extra });
   res.end(buf);
+}
+function json(res, status, obj, extra = {}) {
+  send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8', { 'Cache-Control': 'no-store', ...extra });
+}
+function redirect(res, location, status = 303, extra = {}) {
+  res.writeHead(status, { Location: location, 'Cache-Control': 'no-store', ...extra });
+  res.end();
 }
 
 function serveFile(res, rel, status = 200) {
@@ -57,42 +85,594 @@ function serveFile(res, rel, status = 200) {
   });
 }
 
-function serveIndex(req, res) {
-  fs.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8', (err, html) => {
+const PAGES = {
+  '/precios': 'precios.html',
+  '/registro': 'registro.html',
+  '/login': 'login.html',
+  '/panel': 'panel.html',
+  '/cuenta': 'cuenta.html',
+  '/terminos': 'terminos.html',
+  '/privacidad': 'privacidad.html',
+  '/recuperar': 'recuperar.html',
+  '/restablecer': 'restablecer.html',
+};
+
+function serveHtml(req, res, file, status = 200) {
+  fs.readFile(path.join(PUBLIC_DIR, file), 'utf8', (err, html) => {
     if (err) return send(res, 500, 'Error', 'text/plain; charset=utf-8');
     const base = baseUrl(req);
-    html = html.replace('<link rel="canonical" href="/">', '<link rel="canonical" href="' + base + '/">');
-    html = html.replace('content="/img/og-image.png"', 'content="' + base + '/img/og-image.png"');
-    if (!html.includes('property="og:url"')) html = html.replace('<meta property="og:type" content="website">', '<meta property="og:type" content="website">\n<meta property="og:url" content="' + base + '/">');
-    send(res, 200, html, TYPES['.html'], { 'Cache-Control': 'public, max-age=300' });
+    const canon = file === 'index.html' ? '/' : '/' + file.replace(/\.html$/, '');
+    html = html.replace(/<link rel="canonical" href="[^"]*">/, '<link rel="canonical" href="' + base + canon + '">');
+    html = html.replace(/content="\/img\/og-image\.png"/g, 'content="' + base + '/img/og-image.png"');
+    if (!html.includes('property="og:url"') && html.includes('<meta property="og:type" content="website">')) html = html.replace('<meta property="og:type" content="website">', '<meta property="og:type" content="website">\n<meta property="og:url" content="' + base + canon + '">');
+    send(res, status, html, TYPES['.html'], { 'Cache-Control': status === 200 ? 'public, max-age=300' : 'no-store' });
   });
 }
 
-const server = http.createServer((req, res) => {
+function readBody(req, limit = 256 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(Object.assign(new Error('too_large'), { status: 413 })); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+async function readJson(req, limit) {
+  const buf = await readBody(req, limit);
+  if (!buf.length) return {};
+  try { const j = JSON.parse(buf.toString('utf8')); return j && typeof j === 'object' ? j : {}; } catch { throw Object.assign(new Error('json'), { status: 400 }); }
+}
+
+function setCookies(res, cookies) {
+  if (!cookies.length) return;
+  const prev = res.getHeader('Set-Cookie');
+  const all = prev ? [].concat(prev) : [];
+  res.setHeader('Set-Cookie', all.concat(cookies));
+}
+function sessionCookies(req, token) {
+  // El token CSRF no cambia al iniciar sesión: así las demás pestañas abiertas siguen funcionando.
+  const secure = A.isSecure(req);
+  return [A.cookie(A.SESSION_COOKIE, token, { maxAge: A.SESSION_DAYS * 86400, secure })];
+}
+function clearSessionCookies(req) {
+  const secure = A.isSecure(req);
+  return [A.cookie(A.SESSION_COOKIE, '', { maxAge: 0, secure })];
+}
+
+// CSRF: el token de la cabecera X-CSRF-Token debe coincidir con la cookie qr_csrf y estar firmado.
+// Además, si hay Origin, debe ser nuestro propio origen.
+function csrfOk(req) {
+  const origin = req.headers.origin;
+  if (origin) {
+    let o;
+    try { o = new URL(origin).host; } catch { return false; }
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    const pub = billing.publicUrl();
+    const pubHost = pub ? new URL(pub).host : null;
+    if (o !== host && o !== pubHost) return false;
+  }
+  const cookies = A.parseCookies(req);
+  const header = String(req.headers['x-csrf-token'] || '');
+  const c = cookies[A.CSRF_COOKIE];
+  if (!header || !c || header !== c) return false;
+  return A.csrfValid(SECRET, header);
+}
+
+const loginLimiter = A.createRateLimiter({ limit: 10, windowMs: 15 * 60e3 });
+const registerLimiter = A.createRateLimiter({ limit: Number(process.env.REGISTER_RATE_LIMIT) || 8, windowMs: 60 * 60e3 });
+const resetLimiter = A.createRateLimiter({ limit: 5, windowMs: 60 * 60e3 });
+
+function publicUser(u) {
+  if (!u) return null;
+  return {
+    email: u.email,
+    pro: A.isPro(u),
+    plan: A.isPro(u) ? 'pro' : 'gratis',
+    subscription: {
+      status: u.sub_status || 'none',
+      interval: u.sub_interval || null,
+      periodEnd: u.sub_period_end || null,
+      cancelAtPeriodEnd: !!u.sub_cancel_at_period_end,
+      manual: !!u.manual_pro,
+    },
+    hasCustomer: !!u.stripe_customer_id,
+  };
+}
+
+function dynamicLimit() {
+  const n = Number(process.env.FREE_DYNAMIC_LIMIT);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+function proDynamicLimit() {
+  const n = Number(process.env.PRO_DYNAMIC_LIMIT);
+  return Number.isInteger(n) && n > 0 ? n : 500;
+}
+
+const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+function newCode(len = 7) {
+  let s = '';
+  const b = crypto.randomBytes(len);
+  for (let i = 0; i < len; i++) s += CODE_ALPHABET[b[i] % CODE_ALPHABET.length];
+  return s;
+}
+
+function validDestination(d) {
+  const s = String(d || '').trim();
+  if (!s || s.length > 2000) return null;
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  return u.toString();
+}
+
+function cleanText(s, max) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max); }
+
+function sanitizeDesign(d) {
+  if (!d || typeof d !== 'object') return {};
+  const out = {};
+  const hex = (v) => (/^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toLowerCase() : undefined);
+  const one = (v, list) => (list.includes(v) ? v : undefined);
+  out.fg = hex(d.fg); out.bg = hex(d.bg);
+  out.dots = one(d.dots, ['square', 'rounded', 'dots', 'classy', 'classy-rounded', 'extra-rounded']);
+  out.cornerSquare = one(d.cornerSquare, ['square', 'extra-rounded', 'dot']);
+  out.cornerDot = one(d.cornerDot, ['square', 'dot']);
+  out.ecl = one(d.ecl, ['L', 'M', 'Q', 'H']);
+  if (Number.isInteger(Number(d.margin)) && d.margin >= 0 && d.margin <= 4) out.margin = Number(d.margin);
+  if (typeof d.logo === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(d.logo) && d.logo.length <= 400 * 1024) out.logo = d.logo;
+  if (typeof d.logoSize === 'number' && d.logoSize >= 0.1 && d.logoSize <= 0.5) out.logoSize = d.logoSize;
+  if (typeof d.logoHideDots === 'boolean') out.logoHideDots = d.logoHideDots;
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
+function qrRow(r, base) {
+  let design = {};
+  try { design = JSON.parse(r.design || '{}'); } catch { /* vacío */ }
+  return {
+    id: r.id,
+    kind: r.kind,
+    name: r.name,
+    folder: r.folder,
+    code: r.code,
+    shortUrl: r.code ? base + '/r/' + r.code : null,
+    destination: r.destination,
+    content: r.content,
+    design,
+    paused: !!r.paused,
+    scans: r.scans || 0,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+// ---------------------------------------------------------------- Stripe: sincronizar suscripción en la BD
+function applySubscription(sub, customerHint) {
+  if (!sub || !sub.id) return;
+  const customer = typeof sub.customer === 'string' ? sub.customer : (sub.customer && sub.customer.id) || customerHint;
+  const item = sub.items && sub.items.data && sub.items.data[0];
+  const price = item && item.price;
+  const interval = price && price.recurring ? price.recurring.interval : null;
+  const periodEnd = sub.current_period_end || (item && item.current_period_end) || null;
+  let user = db.prepare('SELECT * FROM users WHERE stripe_customer_id = ?').get(customer);
+  if (!user && sub.metadata && sub.metadata.user_id) user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(sub.metadata.user_id));
+  if (!user) return;
+  // Solo consideramos suscripciones de NUESTROS precios, para no mezclar con otras suscripciones de la cuenta.
+  const prices = billing.pricesFromEnvOrDb(db);
+  const ours = [prices.month, prices.year].filter(Boolean);
+  if (ours.length && price && price.id && !ours.includes(price.id) && !(price.metadata && price.metadata.app === billing.APP)) return;
+  db.prepare(`UPDATE users SET stripe_customer_id = COALESCE(stripe_customer_id, ?), sub_id = ?, sub_status = ?, sub_price_id = ?, sub_interval = ?, sub_period_end = ?, sub_cancel_at_period_end = ? WHERE id = ?`)
+    .run(customer || null, sub.id, sub.status || 'none', price ? price.id : null, interval, periodEnd, sub.cancel_at_period_end ? 1 : 0, user.id);
+}
+
+async function handleStripeEvent(event) {
+  const obj = event.data && event.data.object;
+  if (!obj) return;
+  switch (event.type) {
+    case 'checkout.session.completed': {
+      if (obj.mode !== 'subscription') return;
+      const userId = Number(obj.client_reference_id || (obj.metadata && obj.metadata.user_id));
+      const customer = typeof obj.customer === 'string' ? obj.customer : obj.customer && obj.customer.id;
+      if (userId && customer) db.prepare('UPDATE users SET stripe_customer_id = ? WHERE id = ? AND (stripe_customer_id IS NULL OR stripe_customer_id = ?)').run(customer, userId, customer);
+      const subId = typeof obj.subscription === 'string' ? obj.subscription : obj.subscription && obj.subscription.id;
+      if (subId && stripe) {
+        try { applySubscription(await stripe.retrieveSubscription(subId), customer); } catch (e) { console.error('[stripe] no se pudo leer la suscripción:', e.message); }
+      }
+      return;
+    }
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated':
+      applySubscription(obj);
+      return;
+    case 'customer.subscription.deleted':
+      applySubscription(Object.assign({}, obj, { status: 'canceled' }));
+      return;
+    case 'invoice.payment_failed': {
+      const subId = typeof obj.subscription === 'string' ? obj.subscription : obj.subscription && obj.subscription.id;
+      if (subId) db.prepare("UPDATE users SET sub_status = 'past_due' WHERE sub_id = ? AND sub_status IN ('active','trialing')").run(subId);
+      else if (obj.customer) db.prepare("UPDATE users SET sub_status = 'past_due' WHERE stripe_customer_id = ? AND sub_status IN ('active','trialing')").run(String(obj.customer));
+      return;
+    }
+    default:
+  }
+}
+
+// ---------------------------------------------------------------- API
+function requireUser(req, res) {
+  const u = A.sessionUser(db, req);
+  if (!u) { json(res, 401, { error: 'Inicia sesión para continuar.' }); return null; }
+  return u;
+}
+
+async function api(req, res, pathname, url) {
+  const method = req.method;
+  const mutating = method !== 'GET' && method !== 'HEAD';
+
+  if (pathname === '/api/stripe/webhook' && method === 'POST') {
+    const raw = await readBody(req, 1024 * 1024);
+    const secret = billing.webhookSecret(db);
+    if (!verifyWebhook(raw, req.headers['stripe-signature'], secret)) return json(res, 400, { error: 'Firma inválida' });
+    let event;
+    try { event = JSON.parse(raw.toString('utf8')); } catch { return json(res, 400, { error: 'JSON inválido' }); }
+    if (event && event.id) {
+      const seen = db.prepare('SELECT 1 FROM stripe_events WHERE id = ?').get(event.id);
+      if (seen) return json(res, 200, { received: true, duplicate: true });
+      db.prepare('INSERT INTO stripe_events (id, received_at) VALUES (?, ?)').run(event.id, Date.now());
+    }
+    try { await handleStripeEvent(event); } catch (e) { console.error('[stripe] error procesando evento:', e.message); }
+    return json(res, 200, { received: true });
+  }
+
+  if (mutating && !csrfOk(req)) return json(res, 403, { error: 'Token de seguridad inválido. Recarga la página e inténtalo de nuevo.' });
+
+  if (pathname === '/api/config' && method === 'GET') {
+    const prices = billing.pricesFromEnvOrDb(db);
+    const amt = billing.amounts();
+    const cookies = A.parseCookies(req);
+    let csrf = cookies[A.CSRF_COOKIE];
+    if (!csrf || !A.csrfValid(SECRET, csrf)) {
+      csrf = A.newCsrf(SECRET);
+      setCookies(res, [A.cookie(A.CSRF_COOKIE, csrf, { httpOnly: false, maxAge: A.SESSION_DAYS * 86400, secure: A.isSecure(req) })]);
+    }
+    return json(res, 200, {
+      csrf,
+      stripe: stripeConfigured() && !!(prices.month && prices.year),
+      monthly: amt.month / 100,
+      annual: amt.year / 100,
+      resetAvailable: smtpConfigured(),
+      freeDynamicLimit: dynamicLimit(),
+      baseUrl: baseUrl(req),
+    });
+  }
+
+  if (pathname === '/api/me' && method === 'GET') {
+    return json(res, 200, { user: publicUser(A.sessionUser(db, req)) });
+  }
+
+  if (pathname === '/api/auth/registro' && method === 'POST') {
+    const ip = A.clientIp(req);
+    if (!registerLimiter.check('reg:' + ip)) return json(res, 429, { error: 'Demasiados intentos. Espera un rato e inténtalo de nuevo.' });
+    registerLimiter.hit('reg:' + ip);
+    const b = await readJson(req);
+    const email = A.normalizeEmail(b.email);
+    if (!email) return json(res, 400, { error: 'Escribe un correo válido.' });
+    const pp = A.passwordProblem(b.password);
+    if (pp) return json(res, 400, { error: pp });
+    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) return json(res, 409, { error: 'Ya existe una cuenta con ese correo. Inicia sesión.' });
+    const r = db.prepare('INSERT INTO users (email, pass_hash, created_at) VALUES (?, ?, ?)').run(email, A.hashPassword(b.password), Date.now());
+    const token = A.createSession(db, Number(r.lastInsertRowid));
+    const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
+    return json(res, 201, { user: publicUser(u) }, { 'Set-Cookie': sessionCookies(req, token) });
+  }
+
+  if (pathname === '/api/auth/login' && method === 'POST') {
+    const b = await readJson(req);
+    const email = A.normalizeEmail(b.email) || String(b.email || '').trim().toLowerCase().slice(0, 254);
+    const ipKey = 'ip:' + A.clientIp(req);
+    const emKey = 'em:' + email;
+    if (!loginLimiter.check(ipKey) || !loginLimiter.check(emKey)) return json(res, 429, { error: 'Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.' });
+    const u = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    const ok = A.verifyPassword(String(b.password || ''), u ? u.pass_hash : A.DUMMY_HASH) && !!u;
+    if (!ok) {
+      loginLimiter.hit(ipKey); loginLimiter.hit(emKey);
+      return json(res, 401, { error: 'Correo o contraseña incorrectos.' });
+    }
+    loginLimiter.reset(emKey);
+    const token = A.createSession(db, u.id);
+    return json(res, 200, { user: publicUser(u) }, { 'Set-Cookie': sessionCookies(req, token) });
+  }
+
+  if (pathname === '/api/auth/logout' && method === 'POST') {
+    A.destroySession(db, req);
+    return json(res, 200, { ok: true }, { 'Set-Cookie': clearSessionCookies(req) });
+  }
+
+  if (pathname === '/api/auth/cambiar-contrasena' && method === 'POST') {
+    const u = requireUser(req, res); if (!u) return;
+    const b = await readJson(req);
+    if (!A.verifyPassword(String(b.actual || ''), u.pass_hash)) return json(res, 401, { error: 'La contraseña actual no es correcta.' });
+    const pp = A.passwordProblem(b.nueva);
+    if (pp) return json(res, 400, { error: pp });
+    db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(A.hashPassword(b.nueva), u.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+    const token = A.createSession(db, u.id);
+    return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookies(req, token) });
+  }
+
+  if (pathname === '/api/auth/recuperar' && method === 'POST') {
+    if (!smtpConfigured()) return json(res, 503, { error: 'La recuperación de contraseña no está disponible por ahora.' });
+    const b = await readJson(req);
+    const email = A.normalizeEmail(b.email);
+    const key = 'rst:' + A.clientIp(req);
+    if (!resetLimiter.check(key)) return json(res, 429, { error: 'Demasiados intentos. Espera un rato.' });
+    resetLimiter.hit(key);
+    const u = email && db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (u) {
+      const token = A.randomToken(32);
+      db.prepare('INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(A.sha256(token), u.id, Date.now(), Date.now() + 3600e3);
+      const link = baseUrl(req) + '/restablecer?token=' + token;
+      sendMail(
+        { host: process.env.SMTP_HOST, port: process.env.SMTP_PORT, user: process.env.SMTP_USER, pass: process.env.SMTP_PASS, from: process.env.SMTP_FROM },
+        { to: u.email, subject: 'Restablece tu contraseña de Generador QR', text: `Hola:\n\nRecibimos una solicitud para restablecer tu contraseña en Generador QR.\n\nAbre este enlace (válido por 1 hora):\n${link}\n\nSi no fuiste tú, ignora este correo.\n` },
+      ).catch((e) => console.error('[smtp] error enviando recuperación:', e.message));
+    }
+    return json(res, 200, { ok: true, message: 'Si existe una cuenta con ese correo, te enviamos un enlace para restablecer tu contraseña.' });
+  }
+
+  if (pathname === '/api/auth/restablecer' && method === 'POST') {
+    const b = await readJson(req);
+    const token = String(b.token || '');
+    const row = token && token.length < 100 ? db.prepare('SELECT * FROM password_resets WHERE token_hash = ?').get(A.sha256(token)) : null;
+    if (!row || row.used_at || row.expires_at < Date.now()) return json(res, 400, { error: 'El enlace no es válido o ya caducó. Pide uno nuevo.' });
+    const pp = A.passwordProblem(b.password);
+    if (pp) return json(res, 400, { error: pp });
+    db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(A.hashPassword(b.password), row.user_id);
+    db.prepare('UPDATE password_resets SET used_at = ? WHERE token_hash = ?').run(Date.now(), row.token_hash);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
+    return json(res, 200, { ok: true });
+  }
+
+  // ---- QR guardados
+  if (pathname === '/api/qr' && method === 'GET') {
+    const u = requireUser(req, res); if (!u) return;
+    const rows = db.prepare(`SELECT q.*, (SELECT COUNT(*) FROM scans s WHERE s.qr_id = q.id) AS scans FROM qr_codes q WHERE q.user_id = ? ORDER BY q.updated_at DESC`).all(u.id);
+    const base = baseUrl(req);
+    return json(res, 200, { items: rows.map((r) => qrRow(r, base)), pro: A.isPro(u) });
+  }
+
+  if (pathname === '/api/qr' && method === 'POST') {
+    const u = requireUser(req, res); if (!u) return;
+    const b = await readJson(req, 1024 * 1024);
+    const kind = b.kind === 'dynamic' ? 'dynamic' : 'static';
+    const pro = A.isPro(u);
+    const name = cleanText(b.name, 80) || (kind === 'dynamic' ? 'QR dinámico' : 'QR guardado');
+    const folder = cleanText(b.folder, 40);
+    const design = JSON.stringify(sanitizeDesign(b.design));
+    const now = Date.now();
+    if (kind === 'dynamic') {
+      const count = db.prepare("SELECT COUNT(*) c FROM qr_codes WHERE user_id = ? AND kind = 'dynamic'").get(u.id).c;
+      const limit = pro ? proDynamicLimit() : dynamicLimit();
+      if (count >= limit) {
+        return json(res, 402, { error: pro ? 'Llegaste al límite de códigos dinámicos.' : 'Los códigos QR dinámicos son parte del plan Pro.', upgrade: !pro });
+      }
+      const dest = validDestination(b.destination);
+      if (!dest) return json(res, 400, { error: 'Escribe un destino válido que empiece con https:// o http://' });
+      let code;
+      for (let i = 0; i < 10; i++) { const c = newCode(); if (!db.prepare('SELECT 1 FROM qr_codes WHERE code = ?').get(c)) { code = c; break; } }
+      if (!code) return json(res, 500, { error: 'No se pudo generar el código. Inténtalo de nuevo.' });
+      const r = db.prepare("INSERT INTO qr_codes (user_id, kind, name, folder, code, destination, design, created_at, updated_at) VALUES (?, 'dynamic', ?, ?, ?, ?, ?, ?, ?)").run(u.id, name, folder, code, dest, design, now, now);
+      const row = db.prepare('SELECT *, 0 AS scans FROM qr_codes WHERE id = ?').get(Number(r.lastInsertRowid));
+      return json(res, 201, { item: qrRow(row, baseUrl(req)) });
+    }
+    if (!pro) return json(res, 402, { error: 'Guardar códigos QR en tu panel es parte del plan Pro.', upgrade: true });
+    const content = String(b.content || '').slice(0, 3000);
+    if (!content) return json(res, 400, { error: 'Falta el contenido del código QR.' });
+    const r = db.prepare("INSERT INTO qr_codes (user_id, kind, name, folder, content, design, created_at, updated_at) VALUES (?, 'static', ?, ?, ?, ?, ?, ?)").run(u.id, name, folder, content, design, now, now);
+    const row = db.prepare('SELECT *, 0 AS scans FROM qr_codes WHERE id = ?').get(Number(r.lastInsertRowid));
+    return json(res, 201, { item: qrRow(row, baseUrl(req)) });
+  }
+
+  const mQr = /^\/api\/qr\/(\d+)(\/stats)?$/.exec(pathname);
+  if (mQr) {
+    const u = requireUser(req, res); if (!u) return;
+    const row = db.prepare('SELECT * FROM qr_codes WHERE id = ? AND user_id = ?').get(Number(mQr[1]), u.id);
+    if (!row) return json(res, 404, { error: 'No encontramos ese código QR.' });
+    if (mQr[2] === '/stats' && method === 'GET') {
+      const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365);
+      const since = Date.now() - days * 864e5;
+      const total = db.prepare('SELECT COUNT(*) c FROM scans WHERE qr_id = ?').get(row.id).c;
+      const period = db.prepare('SELECT COUNT(*) c FROM scans WHERE qr_id = ? AND ts >= ?').get(row.id, since).c;
+      const uniques = db.prepare('SELECT COUNT(DISTINCT visitor_hash) c FROM scans WHERE qr_id = ? AND ts >= ?').get(row.id, since).c;
+      const byDay = new Map(db.prepare('SELECT day, COUNT(*) c FROM scans WHERE qr_id = ? AND ts >= ? GROUP BY day').all(row.id, since).map((r) => [r.day, r.c]));
+      const series = [];
+      for (let i = days - 1; i >= 0; i--) { const d = AN.dayKey(Date.now() - i * 864e5); series.push({ day: d, count: byDay.get(d) || 0 }); }
+      const top = (col) => db.prepare(`SELECT COALESCE(NULLIF(${col}, ''), 'Desconocido') AS name, COUNT(*) AS count FROM scans WHERE qr_id = ? AND ts >= ? GROUP BY 1 ORDER BY 2 DESC LIMIT 10`).all(row.id, since);
+      return json(res, 200, { total, period, uniques, days, series, countries: top('country'), cities: top('city'), devices: top('device'), os: top('os') });
+    }
+    if (method === 'PATCH' || method === 'PUT') {
+      const b = await readJson(req, 1024 * 1024);
+      const upd = { name: row.name, folder: row.folder, destination: row.destination, design: row.design, paused: row.paused, content: row.content };
+      if (b.name !== undefined) upd.name = cleanText(b.name, 80) || row.name;
+      if (b.folder !== undefined) upd.folder = cleanText(b.folder, 40);
+      if (b.design !== undefined) upd.design = JSON.stringify(sanitizeDesign(b.design));
+      if (b.paused !== undefined) upd.paused = b.paused ? 1 : 0;
+      if (b.destination !== undefined) {
+        if (row.kind !== 'dynamic') return json(res, 400, { error: 'Solo los códigos dinámicos tienen destino editable.' });
+        if (!A.isPro(u)) return json(res, 402, { error: 'Editar el destino de un QR dinámico requiere el plan Pro.', upgrade: true });
+        const dest = validDestination(b.destination);
+        if (!dest) return json(res, 400, { error: 'Escribe un destino válido que empiece con https:// o http://' });
+        upd.destination = dest;
+      }
+      db.prepare('UPDATE qr_codes SET name = ?, folder = ?, destination = ?, design = ?, paused = ?, updated_at = ? WHERE id = ?').run(upd.name, upd.folder, upd.destination, upd.design, upd.paused, Date.now(), row.id);
+      const fresh = db.prepare('SELECT q.*, (SELECT COUNT(*) FROM scans s WHERE s.qr_id = q.id) AS scans FROM qr_codes q WHERE q.id = ?').get(row.id);
+      return json(res, 200, { item: qrRow(fresh, baseUrl(req)) });
+    }
+    if (method === 'DELETE') {
+      db.prepare('DELETE FROM qr_codes WHERE id = ?').run(row.id);
+      return json(res, 200, { ok: true });
+    }
+  }
+
+  // ---- Facturación
+  if (pathname === '/api/billing/checkout' && method === 'POST') {
+    const u = requireUser(req, res); if (!u) return;
+    if (!stripe) return json(res, 503, { error: 'Los pagos no están disponibles por ahora. Inténtalo más tarde.' });
+    const b = await readJson(req);
+    const interval = b.interval === 'year' ? 'year' : 'month';
+    const prices = billing.pricesFromEnvOrDb(db);
+    const price = prices[interval];
+    if (!price) return json(res, 503, { error: 'Los pagos no están disponibles por ahora. Inténtalo más tarde.' });
+    if (A.isPro(u) && u.sub_id) return json(res, 409, { error: 'Ya tienes una suscripción Pro activa. Adminístrala desde tu cuenta.' });
+    const base = baseUrl(req);
+    const params = {
+      mode: 'subscription',
+      line_items: [{ price, quantity: 1 }],
+      success_url: base + '/cuenta?pago=ok&session_id={CHECKOUT_SESSION_ID}',
+      cancel_url: base + '/precios?pago=cancelado',
+      client_reference_id: String(u.id),
+      locale: 'es-419',
+      metadata: { user_id: String(u.id), app: billing.APP },
+      subscription_data: { metadata: { user_id: String(u.id), app: billing.APP } },
+      allow_promotion_codes: true,
+    };
+    if (u.stripe_customer_id) params.customer = u.stripe_customer_id;
+    else params.customer_email = u.email;
+    try {
+      const s = await stripe.createCheckoutSession(params);
+      return json(res, 200, { url: s.url });
+    } catch (e) {
+      console.error('[stripe] checkout:', e.message);
+      return json(res, 502, { error: 'No pudimos abrir el pago. Inténtalo de nuevo en unos minutos.' });
+    }
+  }
+
+  if (pathname === '/api/billing/portal' && method === 'POST') {
+    const u = requireUser(req, res); if (!u) return;
+    if (!stripe) return json(res, 503, { error: 'El portal de pagos no está disponible por ahora.' });
+    if (!u.stripe_customer_id) return json(res, 400, { error: 'Todavía no tienes pagos registrados.' });
+    const params = { customer: u.stripe_customer_id, return_url: baseUrl(req) + '/cuenta', locale: 'es-419' };
+    const cfg = getSetting(db, 'stripe_portal_config');
+    if (cfg) params.configuration = cfg;
+    try {
+      const s = await stripe.createPortalSession(params);
+      return json(res, 200, { url: s.url });
+    } catch (e) {
+      console.error('[stripe] portal:', e.message);
+      return json(res, 502, { error: 'No pudimos abrir el portal de pagos. Inténtalo más tarde.' });
+    }
+  }
+
+  if (pathname === '/api/billing/sync' && method === 'POST') {
+    // Al volver de Stripe Checkout: confirma la sesión directamente con Stripe (por si el webhook tarda).
+    const u = requireUser(req, res); if (!u) return;
+    const b = await readJson(req);
+    const sid = String(b.session_id || '');
+    if (!stripe || !/^cs_(test_|live_)?[A-Za-z0-9]+$/.test(sid)) return json(res, 200, { user: publicUser(u) });
+    try {
+      const s = await stripe.retrieveCheckoutSession(sid);
+      const owner = Number(s.client_reference_id || (s.metadata && s.metadata.user_id));
+      if (owner === u.id && s.mode === 'subscription') {
+        const customer = typeof s.customer === 'string' ? s.customer : s.customer && s.customer.id;
+        if (customer) db.prepare('UPDATE users SET stripe_customer_id = COALESCE(stripe_customer_id, ?) WHERE id = ?').run(customer, u.id);
+        const subId = typeof s.subscription === 'string' ? s.subscription : s.subscription && s.subscription.id;
+        if (subId) applySubscription(await stripe.retrieveSubscription(subId), customer);
+      }
+    } catch (e) { console.error('[stripe] sync:', e.message); }
+    return json(res, 200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)) });
+  }
+
+  return json(res, 404, { error: 'No encontrado' });
+}
+
+// ---------------------------------------------------------------- QR dinámico: /r/<code>
+function redirectPage(title, msg) {
+  return `<!DOCTYPE html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} | Generador QR</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/css/styles.css"></head><body><main class="wrap notfound"><h1>${title}</h1><p>${msg}</p><p><a class="btn primary" href="/">Ir al generador de códigos QR</a></p></main></body></html>`;
+}
+
+function handleShortLink(req, res, code) {
+  if (!/^[a-z0-9]{4,32}$/.test(code)) return serveFile(res, '404.html', 404);
+  const row = db.prepare(`SELECT q.*, u.manual_pro, u.sub_status, u.sub_period_end FROM qr_codes q JOIN users u ON u.id = q.user_id WHERE q.code = ? AND q.kind = 'dynamic'`).get(code);
+  if (!row) return send(res, 404, redirectPage('Código no encontrado', 'Este código QR dinámico no existe o fue eliminado.'), TYPES['.html'], { 'Cache-Control': 'no-store' });
+  if (row.paused || !A.isPro(row)) {
+    return send(res, 410, redirectPage('Código QR pausado', 'Este código QR dinámico está pausado por su propietario.'), TYPES['.html'], { 'Cache-Control': 'no-store' });
+  }
+  const dest = validDestination(row.destination);
+  if (!dest) return send(res, 404, redirectPage('Sin destino', 'Este código QR no tiene un destino configurado.'), TYPES['.html'], { 'Cache-Control': 'no-store' });
+  // Registrar el escaneo sin retrasar la redirección y sin guardar la IP.
+  const ip = A.clientIp(req);
+  const ua = String(req.headers['user-agent'] || '');
+  const parsed = AN.parseUA(ua);
+  if (req.method === 'GET' && !parsed.bot) {
+    const day = AN.dayKey();
+    const vh = AN.visitorHash(SECRET, ip, ua, day);
+    AN.lookupGeo(ip).then((geo) => {
+      try {
+        db.prepare('INSERT INTO scans (qr_id, ts, day, country, city, device, os, visitor_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(row.id, Date.now(), day, geo.country, geo.city, parsed.device, parsed.os, vh);
+      } catch { /* el QR pudo borrarse */ }
+    });
+  }
+  res.writeHead(302, { Location: dest, 'Cache-Control': 'no-store, private', 'X-Robots-Tag': 'noindex' });
+  res.end();
+}
+
+// ---------------------------------------------------------------- Servidor
+async function handler(req, res) {
   securityHeaders(res);
-  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Método no permitido', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' });
-  let pathname;
-  try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return send(res, 400, 'Solicitud inválida', 'text/plain; charset=utf-8'); }
+  let url, pathname;
+  try { url = new URL(req.url, 'http://x'); pathname = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Solicitud inválida', 'text/plain; charset=utf-8'); }
   if (pathname.includes('\0') || pathname.split('/').includes('..')) return send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
 
+  if (pathname.startsWith('/api/')) {
+    if (!['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) return json(res, 405, { error: 'Método no permitido' });
+    try { return await api(req, res, pathname, url); } catch (e) {
+      if (e && e.status) return json(res, e.status, { error: e.status === 413 ? 'La solicitud es demasiado grande.' : 'Solicitud inválida.' });
+      console.error('[api] error:', e && e.message);
+      return json(res, 500, { error: 'Error interno.' });
+    }
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Método no permitido', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' });
+
   if (pathname === '/health') return send(res, 200, JSON.stringify({ ok: true }), 'application/json; charset=utf-8', { 'Cache-Control': 'no-store' });
-  if (pathname === '/index.html') { res.writeHead(301, { Location: '/' }); return res.end(); }
-  if (pathname === '/') return serveIndex(req, res);
+  const mR = /^\/r\/([^/]+)\/?$/.exec(pathname);
+  if (mR) return handleShortLink(req, res, mR[1]);
+  if (pathname === '/index.html') return redirect(res, '/', 301);
+  if (pathname === '/') return serveHtml(req, res, 'index.html');
+  if (PAGES[pathname]) return serveHtml(req, res, PAGES[pathname]);
+  const mHtml = /^\/([a-z-]+)\.html$/.exec(pathname);
+  if (mHtml && PAGES['/' + mHtml[1]]) return redirect(res, '/' + mHtml[1], 301);
   if (pathname === '/robots.txt') {
-    return send(res, 200, 'User-agent: *\nAllow: /\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n', 'text/plain; charset=utf-8');
+    return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /panel\nDisallow: /cuenta\nDisallow: /r/\nDisallow: /api/\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n', 'text/plain; charset=utf-8');
   }
   if (pathname === '/sitemap.xml') {
     const base = baseUrl(req);
-    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>' + base + '/</loc>\n    <changefreq>monthly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n';
+    const urls = [['/', '1.0'], ['/precios', '0.8'], ['/terminos', '0.3'], ['/privacidad', '0.3']];
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(([p, pr]) => `  <url>\n    <loc>${base}${p}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>${pr}</priority>\n  </url>`).join('\n') + '\n</urlset>\n';
     return send(res, 200, xml, 'application/xml; charset=utf-8');
   }
   const rel = pathname.replace(/^\/+/, '');
   const file = path.join(PUBLIC_DIR, rel);
   if (file.startsWith(PUBLIC_DIR + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) return serveFile(res, rel);
   return serveFile(res, '404.html', 404);
-});
+}
 
+const server = http.createServer((req, res) => { handler(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* cerrado */ } }); });
+
+let billingInfo = null;
 if (require.main === module) {
   server.listen(PORT, HOST, () => console.log(`[generador-qr] escuchando en http://${HOST}:${PORT}`));
+  billing.setupBilling(db).then((info) => { billingInfo = info; }).catch((e) => console.error('[stripe] configuración:', e.message));
+  setInterval(() => {
+    const now = Date.now();
+    try {
+      db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
+      db.prepare('DELETE FROM password_resets WHERE expires_at < ?').run(now - 864e5);
+      db.prepare('DELETE FROM stripe_events WHERE received_at < ?').run(now - 30 * 864e5);
+    } catch { /* ignorar */ }
+  }, 3600e3).unref();
 }
-module.exports = { server, baseUrl };
+module.exports = { server, baseUrl, db, getBillingInfo: () => billingInfo };
