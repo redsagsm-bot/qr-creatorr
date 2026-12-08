@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Precios: plan Gratis y Pro con QR dinámicos | Generador QR</title>
-<meta name="description" content="Compara el plan Gratis (2 códigos QR) y el plan Pro de Generador QR. Pro incluye códigos QR ilimitados, QR dinámicos con destino editable, estadísticas de escaneos y panel para organizar tus QR. Mensual o anual en pesos mexicanos.">
+<meta name="description" content="Compara el plan Gratis (2 códigos QR) y el plan Pro de Generador QR. Pro incluye códigos QR ilimitados, QR dinámicos con destino editable, estadísticas de escaneos y panel para organizar tus QR. Mensual, trimestral o anual en pesos mexicanos.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_MX">
 <meta property="og:site_name" content="Generador QR">
 <meta property="og:title" content="Precios: plan Gratis y Pro con QR dinámicos | Generador QR">
-<meta property="og:description" content="Compara el plan Gratis (2 códigos QR) y el plan Pro de Generador QR. Pro incluye códigos QR ilimitados, QR dinámicos con destino editable, estadísticas de escaneos y panel para organizar tus QR. Mensual o anual en pesos mexicanos.">
+<meta property="og:description" content="Compara el plan Gratis (2 códigos QR) y el plan Pro de Generador QR. Pro incluye códigos QR ilimitados, QR dinámicos con destino editable, estadísticas de escaneos y panel para organizar tus QR. Mensual, trimestral o anual en pesos mexicanos.">
 <meta property="og:image" content="/img/og-image.png">
 <meta name="theme-color" content="#0b5fff">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -40,7 +40,8 @@
     <p>Tus primeros <span data-free-limit>2</span> códigos QR son gratis, sin cuenta. Para crear más, o para cambiar el destino después de imprimir y ver cuántas veces lo escanean, elige Pro.</p>
     <div class="toggle" role="group" aria-label="Periodo de cobro">
       <button type="button" id="bill-month" aria-pressed="true">Mensual</button>
-      <button type="button" id="bill-year" aria-pressed="false">Anual <span class="save-pill" id="save-pill">Ahorra 2 meses</span></button>
+      <button type="button" id="bill-quarter" aria-pressed="false">Trimestral <span class="save-pill" id="save-pill-quarter" hidden></span></button>
+      <button type="button" id="bill-year" aria-pressed="false">Anual <span class="save-pill" id="save-pill"></span></button>
     </div>
   </section>
 
@@ -65,7 +66,7 @@
     <article class="plan featured">
       <span class="badge-pro">Pro</span>
       <h2>Pro</h2>
-      <p class="price"><span id="pro-price">$99</span> <small>MXN</small></p>
+      <p class="price"><span id="pro-price">$149</span> <small>MXN</small></p>
       <p class="per" id="pro-per">por mes</p>
       <ul>
         <li><strong>Códigos QR ilimitados</strong></li>

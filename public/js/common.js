@@ -66,9 +66,25 @@ window.QRCommon = (function () {
     } catch { /* se queda el texto por defecto */ }
   }
 
+  // Pone precios vigentes de /api/config en los textos marcados con data-price-month|quarter|year.
+  async function fillPrices() {
+    const nodes = document.querySelectorAll('[data-price-month],[data-price-quarter],[data-price-year]');
+    if (!nodes.length) return;
+    try {
+      const cfg = await config();
+      const map = { month: cfg.monthly, quarter: cfg.quarterly, year: cfg.annual };
+      nodes.forEach((n) => {
+        for (const [k, attr] of [['month', 'data-price-month'], ['quarter', 'data-price-quarter'], ['year', 'data-price-year']]) {
+          if (n.hasAttribute(attr) && typeof map[k] === 'number') n.textContent = '$' + map[k].toLocaleString('es-MX', { maximumFractionDigits: 2 });
+        }
+      });
+    } catch { /* se queda el texto por defecto */ }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     updateNav();
     fillFreeLimit();
+    fillPrices();
     document.querySelectorAll('[data-year]').forEach((e) => { e.textContent = String(new Date().getFullYear()); });
   });
 

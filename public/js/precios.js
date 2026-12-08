@@ -3,27 +3,38 @@
   const C = window.QRCommon;
   const $ = (s) => document.querySelector(s);
   let interval = 'month';
-  let prices = { monthly: 99, annual: 990 };
+  let prices = { month: 149, quarter: 349, year: 990 };
+  const MONTHS = { month: 1, quarter: 3, year: 12 };
+  const PLAN_NAME = { month: 'Mensual', quarter: 'Trimestral', year: 'Anual' };
+
+  // Dinero en MXN: sin decimales si es entero, con 2 si no ($82.50).
+  function money(n) {
+    const cents = Math.round(Number(n) * 100);
+    return '$' + (cents / 100).toLocaleString('es-MX', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  }
+  function perMonth(plan) { return prices[plan] / MONTHS[plan]; }
+  function savingsVsMonthly(plan) { return prices.month * MONTHS[plan] - prices[plan]; }
+  function pctOff(plan) { return prices.month > 0 ? Math.round((1 - perMonth(plan) / prices.month) * 100) : 0; }
 
   function render() {
-    $('#bill-month').setAttribute('aria-pressed', String(interval === 'month'));
-    $('#bill-year').setAttribute('aria-pressed', String(interval === 'year'));
+    for (const p of ['month', 'quarter', 'year']) $('#bill-' + p).setAttribute('aria-pressed', String(interval === p));
+    $('#pro-price').textContent = money(prices[interval]);
+    const per = $('#pro-per');
     if (interval === 'month') {
-      $('#pro-price').textContent = C.fmtMoney(prices.monthly);
-      $('#pro-per').textContent = 'por mes';
+      per.textContent = 'por mes';
     } else {
-      $('#pro-price').textContent = C.fmtMoney(prices.annual);
-      const monthlyEq = prices.annual / 12;
-      const saved = prices.monthly * 12 - prices.annual;
-      $('#pro-per').textContent = 'por año (equivale a ' + C.fmtMoney(Math.round(monthlyEq)) + ' al mes)' + (saved > 0 ? '. Ahorras ' + C.fmtMoney(saved) + ' al año' : '');
+      const period = interval === 'quarter' ? 'por trimestre (3 meses)' : 'por año';
+      const saved = savingsVsMonthly(interval);
+      const periodWord = interval === 'quarter' ? ' al trimestre' : ' al año';
+      per.textContent = period + ' (equivale a ' + money(perMonth(interval)) + ' al mes)' + (saved > 0 ? '. Ahorras ' + money(saved) + periodWord + ' frente al mensual' : '');
     }
-    const savedMonths = prices.monthly > 0 ? Math.round((prices.monthly * 12 - prices.annual) / prices.monthly) : 0;
-    const pill = $('#save-pill');
-    if (savedMonths >= 1) { pill.textContent = 'Ahorra ' + savedMonths + (savedMonths === 1 ? ' mes' : ' meses'); pill.hidden = false; }
-    else pill.hidden = true;
+    for (const p of ['quarter', 'year']) {
+      const pill = $('#save-pill' + (p === 'quarter' ? '-quarter' : ''));
+      const pct = pctOff(p);
+      if (pct >= 1) { pill.textContent = '-' + pct + '%'; pill.hidden = false; } else pill.hidden = true;
+    }
   }
-  $('#bill-month').addEventListener('click', () => { interval = 'month'; render(); });
-  $('#bill-year').addEventListener('click', () => { interval = 'year'; render(); });
+  for (const p of ['month', 'quarter', 'year']) $('#bill-' + p).addEventListener('click', () => { interval = p; render(); });
 
   $('#buy-pro').addEventListener('click', async () => {
     const btn = $('#buy-pro');
@@ -41,9 +52,11 @@
 
   (async () => {
     const cfg = await C.config();
-    if (cfg.monthly) prices.monthly = cfg.monthly;
-    if (cfg.annual) prices.annual = cfg.annual;
-    if (new URLSearchParams(location.search).get('plan') === 'year') interval = 'year';
+    if (cfg.monthly) prices.month = cfg.monthly;
+    if (cfg.quarterly) prices.quarter = cfg.quarterly;
+    if (cfg.annual) prices.year = cfg.annual;
+    const wanted = new URLSearchParams(location.search).get('plan');
+    if (['month', 'quarter', 'year'].includes(wanted)) interval = wanted;
     render();
     const user = await C.me();
     if (user && user.pro) { $('#buy-pro').textContent = 'Ya tienes Pro: ver mi cuenta'; }

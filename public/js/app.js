@@ -272,10 +272,15 @@
     lead.textContent = loggedIn ? 'Tu cuenta gratuita incluye ' + (info.limit || 2) + ' códigos. Para seguir creando códigos QR, suscríbete a Pro. Cancelas cuando quieras.' : 'Crea una cuenta y suscríbete para seguir creando códigos QR. Cancelas cuando quieras.';
     const prices = $('#limit-prices');
     prices.replaceChildren();
-    if (cfg.monthly && cfg.annual) {
-      const save = cfg.monthly * 12 - cfg.annual;
-      prices.append(el('span', { text: C.fmtMoney(cfg.monthly) + ' MXN al mes' }), ' o ', el('span', { text: C.fmtMoney(cfg.annual) + ' MXN al año' }));
-      if (save > 0) prices.append(el('small', { text: 'Con el plan anual ahorras ' + C.fmtMoney(save) + ' al año.' }));
+    if (cfg.monthly) {
+      const money2 = (n) => { const c = Math.round(n * 100); return '$' + (c / 100).toLocaleString('es-MX', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }); };
+      prices.append(el('span', { text: money2(cfg.monthly) + ' MXN al mes' }));
+      if (cfg.quarterly) prices.append(' · ', el('span', { text: money2(cfg.quarterly) + ' MXN al trimestre' }));
+      if (cfg.annual) prices.append(' · ', el('span', { text: money2(cfg.annual) + ' MXN al año' }));
+      const eq = [];
+      if (cfg.quarterly) eq.push('trimestral ' + money2(cfg.quarterly / 3) + '/mes');
+      if (cfg.annual) eq.push('anual ' + money2(cfg.annual / 12) + '/mes');
+      if (eq.length) prices.append(el('small', { text: 'Equivale a: ' + eq.join(' · ') + '.' }));
     }
     const cta = $('#limit-cta');
     if (loggedIn) { cta.textContent = 'Suscribirme a Pro'; cta.href = '/precios'; $('#limit-plans').hidden = true; $('#limit-login').hidden = true; }
