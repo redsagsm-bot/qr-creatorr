@@ -692,6 +692,13 @@ async function api(req, res, pathname, url) {
       const r = db.prepare('UPDATE users SET manual_pro = ? WHERE email = ?').run(b.action === 'grant-pro' ? 1 : 0, email);
       return json(res, 200, { changed: r.changes });
     }
+    if (b.action === 'purge-free') {
+      const r = db.prepare('DELETE FROM free_usage WHERE ts >= ?').run(Number(b.since) || 0);
+      return json(res, 200, { changed: r.changes });
+    }
+    if (b.action === 'free-count') {
+      return json(res, 200, db.prepare('SELECT COUNT(*) AS total, MIN(ts) AS first, MAX(ts) AS last FROM free_usage').get());
+    }
     if (b.action === 'delete-user') {
       const r = db.prepare('DELETE FROM users WHERE email = ?').run(email);
       return json(res, 200, { changed: r.changes });
