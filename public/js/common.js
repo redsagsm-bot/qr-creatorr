@@ -38,6 +38,14 @@ window.QRCommon = (function () {
     if (!user) return;
     document.querySelectorAll('[data-nav-auth]').forEach((a) => { a.textContent = 'Mi panel'; a.href = '/panel'; });
     document.querySelectorAll('[data-nav-register]').forEach((a) => { a.textContent = 'Mi cuenta'; a.href = '/cuenta'; });
+    if (user.admin) {
+      document.querySelectorAll('header nav').forEach((nav) => {
+        if (nav.querySelector('a[href="/admin"]')) return;
+        const a = document.createElement('a');
+        a.href = '/admin'; a.textContent = 'Admin';
+        nav.append(a);
+      });
+    }
   }
 
   function fmtDate(sec) {

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administración | Generador QR</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b5fff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      <span>Generador <strong>QR</strong></span>
+    </a>
+    <nav aria-label="Secciones">
+      <a href="/">Crear QR</a>
+      <a href="/panel">Mi panel</a>
+      <a href="/admin" aria-current="page">Admin</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap admin">
+  <div class="dash-head">
+    <div>
+      <h1>Administración</h1>
+      <p class="hint" id="who"></p>
+    </div>
+    <button type="button" class="btn" id="refresh">Actualizar</button>
+  </div>
+  <p class="notice err" id="page-msg" role="alert" hidden></p>
+
+  <section class="admin-cards" aria-label="Resumen">
+    <div class="admin-card"><span>Usuarios</span><b id="c-users">—</b></div>
+    <div class="admin-card"><span>Usuarios Pro</span><b id="c-pro">—</b><small id="c-pro-split"></small></div>
+    <div class="admin-card"><span>Nuevos esta semana</span><b id="c-week">—</b></div>
+    <div class="admin-card"><span>Nuevos este mes</span><b id="c-month">—</b></div>
+    <div class="admin-card"><span>MRR estimado</span><b id="c-mrr">—</b><small>MXN / mes</small></div>
+    <div class="admin-card"><span>Códigos QR</span><b id="c-qr">—</b><small id="c-qr-split"></small></div>
+    <div class="admin-card"><span>Escaneos de QR dinámicos</span><b id="c-scans">—</b></div>
+  </section>
+
+  <section class="panel admin-section" aria-label="Usuarios">
+    <div class="admin-section-head">
+      <h2>Usuarios</h2>
+      <input type="search" id="user-search" placeholder="Buscar por correo" aria-label="Buscar por correo">
+    </div>
+    <div class="table-scroll">
+      <table class="admin-table" id="users-table">
+        <thead>
+          <tr>
+            <th>Correo</th><th>Registro</th><th>Plan</th><th>Suscripción</th><th>Renovación</th><th>QR</th><th>Escaneos</th><th>Último acceso</th><th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="users-body"></tbody>
+      </table>
+    </div>
+    <p class="hint" id="users-empty" hidden>No hay usuarios que coincidan.</p>
+  </section>
+
+  <section class="panel admin-section" aria-label="Pagos recientes">
+    <div class="admin-section-head">
+      <h2>Pagos recientes</h2>
+      <span class="hint" id="pay-source"></span>
+    </div>
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead><tr><th>Fecha</th><th>Correo</th><th>Monto</th><th>Periodo</th><th>Estado</th><th>Stripe</th></tr></thead>
+        <tbody id="pay-body"></tbody>
+      </table>
+    </div>
+    <p class="hint" id="pay-empty" hidden>Todavía no hay pagos.</p>
+  </section>
+</main>
+
+<dialog id="confirm-dialog" class="admin-dialog">
+  <form method="dialog" id="confirm-form">
+    <h2>Eliminar usuario</h2>
+    <p id="confirm-text"></p>
+    <label class="field">Escribe el correo del usuario para confirmar
+      <input type="email" id="confirm-email" autocomplete="off">
+    </label>
+    <p class="notice err" id="confirm-msg" hidden></p>
+    <div class="row-btns">
+      <button type="button" class="btn danger" id="confirm-delete">Eliminar definitivamente</button>
+      <button type="submit" class="btn ghost" value="cancel">Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>© <span data-year>2026</span> Generador QR.</p>
+    <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
+  </div>
+</footer>
+<script src="/js/common.js" defer></script>
+<script src="/js/admin.js" defer></script>
+</body>
+</html>
