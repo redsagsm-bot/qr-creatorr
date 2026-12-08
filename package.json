@@ -1,0 +1,13 @@
+{
+  "name": "generador-qr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Generador de códigos QR gratuito en español (México). Todo se genera en el navegador.",
+  "main": "server.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "UNLICENSED"
+}
