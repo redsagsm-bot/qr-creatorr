@@ -6,3 +6,7 @@ node_modules/
 # binarios generados al arrancar desde lib/binary-assets.js
 public/favicon.ico
 public/img/*.png
+
+# base de datos local
+data/
+*.sqlite*
