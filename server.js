@@ -273,14 +273,14 @@ function applySubscription(sub, customerHint) {
   const customer = typeof sub.customer === 'string' ? sub.customer : (sub.customer && sub.customer.id) || customerHint;
   const item = sub.items && sub.items.data && sub.items.data[0];
   const price = item && item.price;
-  const interval = price && price.recurring ? price.recurring.interval : null;
+  const interval = price && price.recurring ? billing.planFromRecurring(price.recurring) : null;
   const periodEnd = sub.current_period_end || (item && item.current_period_end) || null;
   let user = db.prepare('SELECT * FROM users WHERE stripe_customer_id = ?').get(customer);
   if (!user && sub.metadata && sub.metadata.user_id) user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(sub.metadata.user_id));
   if (!user) return;
   // Solo consideramos suscripciones de NUESTROS precios, para no mezclar con otras suscripciones de la cuenta.
   const prices = billing.pricesFromEnvOrDb(db);
-  const ours = [prices.month, prices.year].filter(Boolean);
+  const ours = billing.PLAN_KEYS.map((k) => prices[k]).filter(Boolean);
   if (ours.length && price && price.id && !ours.includes(price.id) && !(price.metadata && price.metadata.app === billing.APP)) return;
   db.prepare(`UPDATE users SET stripe_customer_id = COALESCE(stripe_customer_id, ?), sub_id = ?, sub_status = ?, sub_price_id = ?, sub_interval = ?, sub_period_end = ?, sub_cancel_at_period_end = ? WHERE id = ?`)
     .run(customer || null, sub.id, sub.status || 'none', price ? price.id : null, interval, periodEnd, sub.cancel_at_period_end ? 1 : 0, user.id);
@@ -361,9 +361,12 @@ async function api(req, res, pathname, url) {
     }
     return json(res, 200, {
       csrf,
-      stripe: stripeConfigured() && !!(prices.month && prices.year),
+      stripe: stripeConfigured() && !!(prices.month || prices.quarter || prices.year),
       monthly: amt.month / 100,
+      quarterly: amt.quarter / 100,
       annual: amt.year / 100,
+      amounts: { month: amt.month, quarter: amt.quarter, year: amt.year },
+      plans: Object.fromEntries(billing.PLAN_KEYS.map((k) => [k, { available: !!prices[k], amount: amt[k] }])),
       resetAvailable: smtpConfigured(),
       freeDynamicLimit: dynamicLimit(),
       freeQrLimit: freeLimitJson(FREE.freeLimit()),
@@ -570,7 +573,7 @@ async function api(req, res, pathname, url) {
     const u = requireUser(req, res); if (!u) return;
     if (!stripe) return json(res, 503, { error: 'Los pagos no están disponibles por ahora. Inténtalo más tarde.' });
     const b = await readJson(req);
-    const interval = b.interval === 'year' ? 'year' : 'month';
+    const interval = ['month', 'quarter', 'year'].includes(b.interval) ? b.interval : 'month';
     const prices = billing.pricesFromEnvOrDb(db);
     const price = prices[interval];
     if (!price) return json(res, 503, { error: 'Los pagos no están disponibles por ahora. Inténtalo más tarde.' });
