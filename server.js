@@ -327,7 +327,7 @@ async function api(req, res, pathname, url) {
     return json(res, 200, { received: true });
   }
 
-  if (mutating && !csrfOk(req)) return json(res, 403, { error: 'Token de seguridad inválido. Recarga la página e inténtalo de nuevo.' });
+  if (mutating && pathname !== '/api/ops' && !csrfOk(req)) return json(res, 403, { error: 'Token de seguridad inválido. Recarga la página e inténtalo de nuevo.' });
 
   if (pathname === '/api/config' && method === 'GET') {
     const prices = billing.pricesFromEnvOrDb(db);
@@ -583,6 +583,27 @@ async function api(req, res, pathname, url) {
       }
     } catch (e) { console.error('[stripe] sync:', e.message); }
     return json(res, 200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)) });
+  }
+
+  // Operaciones de administración (solo si OPS_TOKEN está configurado): dar/quitar Pro de prueba y borrar cuentas de prueba.
+  if (pathname === '/api/ops' && method === 'POST') {
+    const tok = process.env.OPS_TOKEN || '';
+    const given = String(req.headers['x-ops-token'] || '');
+    if (tok.length < 24 || given.length !== tok.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(tok))) return json(res, 404, { error: 'No encontrado' });
+    const b = await readJson(req);
+    const email = String(b.email || '').trim().toLowerCase();
+    if (b.action === 'list') {
+      return json(res, 200, { users: db.prepare('SELECT id, email, sub_status, manual_pro, stripe_customer_id FROM users ORDER BY id').all(), settings: db.prepare("SELECT key, value FROM settings WHERE key <> 'app_secret' AND key <> 'stripe_webhook_secret'").all(), billing: require.main === module ? billingInfo : null });
+    }
+    if (b.action === 'grant-pro' || b.action === 'revoke-pro') {
+      const r = db.prepare('UPDATE users SET manual_pro = ? WHERE email = ?').run(b.action === 'grant-pro' ? 1 : 0, email);
+      return json(res, 200, { changed: r.changes });
+    }
+    if (b.action === 'delete-user') {
+      const r = db.prepare('DELETE FROM users WHERE email = ?').run(email);
+      return json(res, 200, { changed: r.changes });
+    }
+    return json(res, 400, { error: 'Acción desconocida' });
   }
 
   return json(res, 404, { error: 'No encontrado' });
