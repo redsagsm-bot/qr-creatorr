@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="DX_Ks2KCBn0yDeANL4KUP21V_7mAkaKlkVgqYsp3ap0" />
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/js/appmode.js"></script>
 <title>Crear cuenta | Generador QR</title>
 <meta name="robots" content="noindex, follow">
 <meta name="theme-color" content="#0b5fff">
@@ -26,7 +28,8 @@
 <main class="narrow">
   <section class="auth-card">
     <h1>Crea tu cuenta</h1>
-    <p class="sub">Gratis. La necesitas para suscribirte a Pro y usar tu panel.</p>
+    <p class="sub" data-web-only>Gratis. La necesitas para suscribirte a Pro y usar tu panel.</p>
+    <p class="sub" data-app-only>Gratis. Úsala para entrar a tu panel.</p>
 
     <form id="form-registro" novalidate>
       <label class="field">Correo electrónico
