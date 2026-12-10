@@ -35,6 +35,12 @@ test('webhookBaseUrl: ignora PUBLIC_URL y usa STRIPE_WEBHOOK_BASE, luego RAILWAY
   });
 });
 
+test('webhookBaseUrl ignora RAILWAY_PUBLIC_DOMAIN si ahora es el dominio propio', () => {
+  withEnv({ PUBLIC_URL: 'https://www.qr-generador.com', STRIPE_WEBHOOK_BASE: undefined, RAILWAY_PUBLIC_DOMAIN: 'qr-generador.com' }, () => {
+    assert.equal(billing.webhookBaseUrl(), 'https://generador-qr-production.up.railway.app');
+  });
+});
+
 test('setupBilling con PUBLIC_URL nuevo conserva el webhook existente y no sobrescribe el whsec', async () => {
   const calls = [];
   const fake = http.createServer((req, res) => {
