@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="DX_Ks2KCBn0yDeANL4KUP21V_7mAkaKlkVgqYsp3ap0" />
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/js/appmode.js"></script>
 <title>Generador de códigos QR gratis: URL, WhatsApp, WiFi y más | Generador QR</title>
 <meta name="description" content="Crea tus primeros 2 códigos QR gratis para URL, WhatsApp, WiFi, contacto (vCard), correo, SMS, teléfono y ubicación. Personaliza colores, formas y logo, y descarga en PNG o SVG. Para más códigos, plan Pro.">
 <meta name="robots" content="index, follow">
@@ -183,19 +185,21 @@
     <button type="button" class="modal-close" id="limit-close" aria-label="Cerrar">×</button>
     <p class="modal-emoji" aria-hidden="true">🔒</p>
     <h2 id="limit-title">Ya usaste tus <span data-free-limit>2</span> códigos gratis</h2>
-    <p class="modal-lead" id="limit-lead">Para seguir creando códigos QR, elige un plan. Cancelas cuando quieras.</p>
-    <ul class="modal-benefits">
+    <p class="modal-lead" id="limit-lead" data-web-only>Para seguir creando códigos QR, elige un plan. Cancelas cuando quieras.</p>
+    <ul class="modal-benefits" data-web-only>
       <li><strong>Códigos QR ilimitados</strong> para descargar en PNG y SVG</li>
       <li><strong>QR dinámicos:</strong> cambia el destino sin reimprimir</li>
       <li><strong>Estadísticas</strong> de escaneos por día, país y dispositivo</li>
       <li>Panel para guardar y organizar tus códigos, sin anuncios</li>
     </ul>
-    <p class="modal-prices" id="limit-prices"></p>
-    <div class="modal-actions">
+    <p class="modal-prices" id="limit-prices" data-web-only></p>
+    <p class="modal-lead" id="limit-lead-app" data-app-only>Llegaste al límite de códigos gratis. Si ya tienes cuenta Pro, inicia sesión.</p>
+    <div class="modal-actions" data-web-only>
       <a class="btn primary" id="limit-cta" href="/registro?next=/precios">Crear cuenta y suscribirme</a>
       <a class="btn" id="limit-plans" href="/precios">Ver planes y precios</a>
     </div>
-    <p class="modal-login" id="limit-login">¿Ya tienes cuenta? <a href="/login?next=/">Inicia sesión</a></p>
+    <div class="modal-actions" id="limit-actions-app" data-app-only><a class="btn primary" id="limit-app-login" href="/login?next=/">Iniciar sesión</a></div>
+    <p class="modal-login" id="limit-login" data-web-only>¿Ya tienes cuenta? <a href="/login?next=/">Inicia sesión</a></p>
   </div>
 </div>
 

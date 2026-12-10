@@ -150,7 +150,10 @@
 
   // ---- Nuevo dinámico
   function openNew() {
-    if (!user.pro) { location.href = '/precios'; return; }
+    if (!user.pro) {
+      if (window.QR_APP_MODE) { C.showNotice($('#page-msg'), 'Los QR dinámicos están disponibles para cuentas Pro.', 'info'); return; }
+      location.href = '/precios'; return;
+    }
     selected = null;
     $('#detail').hidden = true;
     $('#detail-empty').hidden = true;
