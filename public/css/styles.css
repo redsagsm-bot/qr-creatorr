@@ -269,3 +269,17 @@ header nav{white-space:nowrap}
 @media (min-width: 760px){
   .steps{grid-template-columns:repeat(3,1fr)}
 }
+
+/* ---- Modo app (Android): sin precios, planes ni pagos. La clase la pone /js/appmode.js ---- */
+html:not(.app-mode) [data-app-only]{display:none!important}
+html.app-mode [data-web-only],
+html.app-mode a[href^="/precios"],
+html.app-mode a[href*="next=/precios"],
+html.app-mode .pro-banner,
+html.app-mode .badge-pro,
+html.app-mode #upsell,
+html.app-mode #a-upgrade,
+html.app-mode #a-portal,
+html.app-mode .tips,
+html.app-mode #faq,
+html.app-mode #save-panel:not([data-pro]){display:none!important}

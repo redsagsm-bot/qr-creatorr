@@ -8,6 +8,8 @@
 
   function safeNext(v) { return v && /^\/[a-z-]*$/.test(v) ? v : null; }
   function afterAuth(user) {
+    // En la app Android no se muestran precios: después de entrar se va al generador o al panel.
+    if (window.QR_APP_MODE) { const n = safeNext(next); return n && !/^\/precios/.test(n) ? n : (user && user.pro ? '/panel' : '/'); }
     if (['month', 'quarter', 'year'].includes(plan)) return '/precios?plan=' + plan + '&continuar=1';
     if (safeNext(next)) return safeNext(next);
     return user && user.pro ? '/panel' : '/panel';
