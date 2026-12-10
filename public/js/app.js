@@ -47,7 +47,9 @@
   ];
 
   const store = {};
-  let current = 'url';
+  // Las páginas por tipo (/qr-whatsapp, /qr-wifi…) traen data-qr-type en <body> para preseleccionar la pestaña.
+  const preType = document.body.getAttribute('data-qr-type');
+  let current = TYPES.some((t) => t.id === preType) ? preType : 'url';
   let logoData = '';
   let qr = null;
   let timer = null;

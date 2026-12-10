@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 require('./lib/binary-assets').writeBinaryAssets(__dirname);
@@ -17,6 +18,7 @@ const AN = require('./lib/analytics');
 const { sendMail } = require('./lib/smtp');
 const ADM = require('./lib/admin');
 const FREE = require('./lib/free');
+const SEO = require('./lib/seo');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -64,9 +66,19 @@ function securityHeaders(res, { redirect = false } = {}) {
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
 }
 
+const COMPRESSIBLE = /^(text\/|application\/(json|javascript|xml|manifest\+json)|image\/svg\+xml)/;
 function send(res, status, body, type, extra = {}) {
-  const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
-  res.writeHead(status, { 'Content-Type': type, 'Content-Length': buf.length, ...extra });
+  let buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  const headers = { 'Content-Type': type, ...extra };
+  // gzip para texto (HTML, JS, CSS, JSON, SVG): páginas más ligeras y rápidas en celular.
+  const ae = String((res.req && res.req.headers['accept-encoding']) || '');
+  if (buf.length > 1024 && COMPRESSIBLE.test(type) && /\bgzip\b/i.test(ae) && !res.getHeader('Content-Encoding')) {
+    buf = zlib.gzipSync(buf, { level: 6 });
+    headers['Content-Encoding'] = 'gzip';
+  }
+  if (COMPRESSIBLE.test(type)) headers.Vary = 'Accept-Encoding';
+  headers['Content-Length'] = buf.length;
+  res.writeHead(status, headers);
   res.end(buf);
 }
 function json(res, status, obj, extra = {}) {
@@ -100,11 +112,12 @@ const PAGES = {
   '/restablecer': 'restablecer.html',
 };
 
-function serveHtml(req, res, file, status = 200) {
+function serveHtml(req, res, file, status = 200, seoPage = null) {
   fs.readFile(path.join(PUBLIC_DIR, file), 'utf8', (err, html) => {
     if (err) return send(res, 500, 'Error', 'text/plain; charset=utf-8');
     const base = baseUrl(req);
-    const canon = file === 'index.html' ? '/' : '/' + file.replace(/\.html$/, '');
+    const canon = seoPage ? seoPage.path : file === 'index.html' ? '/' : '/' + file.replace(/\.html$/, '');
+    if (seoPage) html = SEO.render(html, seoPage, base);
     html = html.replace(/<link rel="canonical" href="[^"]*">/, '<link rel="canonical" href="' + base + canon + '">');
     html = html.replace(/content="\/img\/og-image\.png"/g, 'content="' + base + '/img/og-image.png"');
     if (!html.includes('property="og:url"') && html.includes('<meta property="og:type" content="website">')) html = html.replace('<meta property="og:type" content="website">', '<meta property="og:type" content="website">\n<meta property="og:url" content="' + base + canon + '">');
@@ -744,6 +757,7 @@ function handleShortLink(req, res, code) {
 }
 
 // ---------------------------------------------------------------- Servidor
+const LEGACY_HOSTS = new Set(String(process.env.LEGACY_REDIRECT_HOSTS || 'generador-qr-production.up.railway.app').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 const APEX_REDIRECTS = new Set(String(process.env.APEX_REDIRECT_HOSTS || 'qr-generador.com').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 
 async function handler(req, res) {
@@ -751,6 +765,21 @@ async function handler(req, res) {
   let url, pathname;
   try { url = new URL(req.url, 'http://x'); pathname = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Solicitud inválida', 'text/plain; charset=utf-8'); }
   if (pathname.includes('\0') || pathname.split('/').includes('..')) return send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
+
+  // Los endpoints (/api/*) y los enlaces cortos (/r/*) nunca deben indexarse.
+  if (pathname.startsWith('/api/') || pathname.startsWith('/r/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+
+  // Dominio antiguo (railway.app): las páginas hacen 301 al dominio público para no duplicar contenido en Google.
+  // NO se redirige /api/* (el webhook de Stripe apunta aquí), /r/* (QR ya impresos) ni /health (healthcheck).
+  if ((req.method === 'GET' || req.method === 'HEAD') && !pathname.startsWith('/api/') && !pathname.startsWith('/r/') && pathname !== '/health') {
+    const reqHost0 = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
+    const pub = billing.publicUrl();
+    if (pub && LEGACY_HOSTS.has(reqHost0)) {
+      let pubHost = '';
+      try { pubHost = new URL(pub).host.toLowerCase(); } catch { /* PUBLIC_URL inválida: no redirigir */ }
+      if (pubHost && pubHost !== reqHost0) return redirect(res, pub + (req.url || '/'), 301);
+    }
+  }
 
   // Dominio raíz qr-generador.com -> www.qr-generador.com (301). El dominio railway.app NO se redirige:
   // ahí viven el webhook de Stripe y los QR dinámicos ya impresos.
@@ -774,7 +803,7 @@ async function handler(req, res) {
   const mR = /^\/r\/([^/]+)\/?$/.exec(pathname);
   if (mR) return handleShortLink(req, res, mR[1]);
   if (pathname === '/index.html') return redirect(res, '/', 301);
-  if (pathname === '/') return serveHtml(req, res, 'index.html');
+  if (SEO.BY_PATH.has(pathname)) return serveHtml(req, res, 'index.html', 200, SEO.BY_PATH.get(pathname));
   if (pathname === '/admin' || pathname === '/admin.html') {
     const u = A.sessionUser(db, req);
     if (!u) return redirect(res, '/login?next=/admin', 302);
@@ -787,11 +816,11 @@ async function handler(req, res) {
   const mHtml = /^\/([a-z-]+)\.html$/.exec(pathname);
   if (mHtml && PAGES['/' + mHtml[1]]) return redirect(res, '/' + mHtml[1], 301);
   if (pathname === '/robots.txt') {
-    return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /panel\nDisallow: /cuenta\nDisallow: /r/\nDisallow: /api/\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n', 'text/plain; charset=utf-8');
+    return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /panel\nDisallow: /cuenta\nDisallow: /admin\nDisallow: /r/\nDisallow: /api/\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n', 'text/plain; charset=utf-8');
   }
   if (pathname === '/sitemap.xml') {
     const base = baseUrl(req);
-    const urls = [['/', '1.0'], ['/precios', '0.8'], ['/terminos', '0.3'], ['/privacidad', '0.3']];
+    const urls = [['/', '1.0'], ...SEO.LANDINGS.map((l) => [l.path, '0.8']), ['/precios', '0.8'], ['/terminos', '0.3'], ['/privacidad', '0.3']];
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(([p, pr]) => `  <url>\n    <loc>${base}${p}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>${pr}</priority>\n  </url>`).join('\n') + '\n</urlset>\n';
     return send(res, 200, xml, 'application/xml; charset=utf-8');
   }
