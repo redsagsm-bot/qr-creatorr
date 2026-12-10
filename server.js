@@ -758,6 +758,17 @@ function handleShortLink(req, res, code) {
 
 // ---------------------------------------------------------------- Servidor
 const LEGACY_HOSTS = new Set(String(process.env.LEGACY_REDIRECT_HOSTS || 'generador-qr-production.up.railway.app').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
+const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE || 'com.qrgenerador.app';
+// Huella SHA-256 de la llave de subida (upload key) de la app Android. La de Google Play App Signing va en ASSETLINKS_SHA256.
+const ANDROID_UPLOAD_SHA256 = 'B9:C8:95:CC:99:FE:DA:D4:03:E5:BD:09:46:0F:A7:72:D0:06:AE:C3:80:12:73:2D:50:50:8B:7C:9C:B6:9C:46';
+function assetLinks() {
+  const fps = [ANDROID_UPLOAD_SHA256, ...String(process.env.ASSETLINKS_SHA256 || '').split(',')]
+    .map((f) => f.trim().toUpperCase()).filter((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f));
+  return [{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: [...new Set(fps)] },
+  }];
+}
 const APEX_REDIRECTS = new Set(String(process.env.APEX_REDIRECT_HOSTS || 'qr-generador.com').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 
 async function handler(req, res) {
@@ -799,6 +810,17 @@ async function handler(req, res) {
 
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Método no permitido', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' });
 
+  // Digital Asset Links: permite que la app Android (Trusted Web Activity) abra el sitio sin barra de URL.
+  // ASSETLINKS_SHA256 agrega huellas extra separadas por coma (p. ej. la llave de firma de Google Play).
+  if (pathname === '/.well-known/assetlinks.json') {
+    return send(res, 200, JSON.stringify(assetLinks(), null, 2) + '\n', 'application/json; charset=utf-8', { 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' });
+  }
+  if (pathname === '/sw.js') {
+    return fs.readFile(path.join(PUBLIC_DIR, 'sw.js'), (err, data) => {
+      if (err) return send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
+      send(res, 200, data, TYPES['.js'], { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
+    });
+  }
   if (pathname === '/health') return send(res, 200, JSON.stringify({ ok: true }), 'application/json; charset=utf-8', { 'Cache-Control': 'no-store' });
   const mR = /^\/r\/([^/]+)\/?$/.exec(pathname);
   if (mR) return handleShortLink(req, res, mR[1]);
