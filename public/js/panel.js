@@ -315,7 +315,7 @@
       history.replaceState(null, '', '/panel');
       if (pend && pend.content) {
         if (!user.pro) {
-          C.showNotice($('#page-msg'), 'Guardar códigos QR en tu panel es parte del plan Pro. Tu código sigue disponible en el generador.', 'info');
+          C.showNotice($('#page-msg'), window.QR_APP_MODE ? 'Guardar códigos QR en tu panel está disponible para cuentas Pro. Tu código sigue disponible en el generador.' : 'Guardar códigos QR en tu panel es parte del plan Pro. Tu código sigue disponible en el generador.', 'info');
         } else {
           const r = await C.api('POST', '/api/qr', { kind: 'static', name: 'QR guardado ' + new Date().toLocaleDateString('es-MX'), content: pend.content, design: pend.design });
           if (r.ok) { await load(); select(r.data.item.id); C.showNotice($('#page-msg'), 'Código QR guardado en tu panel.', 'ok'); }

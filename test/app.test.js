@@ -153,3 +153,53 @@ test('appmode.js: en la app, /precios redirige al generador', () => {
   const r = runAppMode({ url: 'https://www.qr-generador.com/precios', stored: '1' });
   assert.equal(r.calls.replace, '/');
 });
+
+// ---- Textos legales y cuenta en modo app (sin pagos) ----
+const readPub = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+function variants(html) {
+  const strip = (s, attr) => {
+    // quita bloques <div attr>...</div> y elementos con attr (sin anidamiento del mismo tag)
+    let prev;
+    do { prev = s; s = s.replace(new RegExp('<(\\w+)[^>]*\\s' + attr + '(?=[\\s=>])[^>]*>[\\s\\S]*?</\\1>', 'g'), ''); } while (s !== prev);
+    return s;
+  };
+  const text = (s) => s.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  // appmode.js quita del DOM los enlaces a /precios en modo app (comprobado aparte y en Chrome).
+  const noPriceLinks = (x) => x.replace(/<a\b[^>]*href="\/precios[^"]*"[^>]*>[\s\S]*?<\/a>/g, '');
+  return { app: text(noPriceLinks(strip(html, 'data-web-only'))), web: text(strip(html, 'data-app-only')) };
+}
+const PAY = /stripe|\bprecios?\b|suscri|\bpagos?\b|checkout|\bMXN\b|\$\s?\d|renovaci|comprar|se cobra/i;
+
+test('términos: en modo app sin pagos/Stripe/precios; la web conserva la sección de pagos', async () => {
+  const html = await (await fetch(base + '/terminos')).text();
+  const v = variants(html);
+  assert.ok(!PAY.test(v.app), 'app: ' + (v.app.match(PAY) || [])[0]);
+  assert.match(v.app, /3\. Cuentas Pro/);
+  assert.match(v.app, /disponibles para usuarios con una cuenta Pro/);
+  assert.match(v.web, /3\. Plan Pro y pagos/);
+  assert.match(v.web, /a través de Stripe/);
+  assert.doesNotMatch(v.web, /3\. Cuentas Pro/);
+});
+
+test('privacidad: en modo app sin Stripe ni pagos; la web conserva la sección de pagos', async () => {
+  const html = await (await fetch(base + '/privacidad')).text();
+  const v = variants(html);
+  assert.ok(!PAY.test(v.app), 'app: ' + (v.app.match(PAY) || [])[0]);
+  assert.match(v.app, /Plan de tu cuenta/);
+  assert.match(v.web, /Los pagos los procesa Stripe/);
+});
+
+test('cuenta: en modo app se ocultan periodo, renovación y el texto de Stripe', () => {
+  const html = readPub('cuenta.html');
+  assert.match(html, /<div class="kv" data-web-only><span>Periodo<\/span>/);
+  assert.match(html, /<div class="kv" data-web-only><span id="a-renew-label">/);
+  assert.match(html, /<span data-app-only>Estado del plan<\/span>/);
+  const js = readPub('js/cuenta.js');
+  assert.match(js, /window\.QR_APP_MODE \? \(user\.pro \? 'Pro' : 'Gratis'\)/);
+  assert.match(js, /s\.cancelAtPeriodEnd && !window\.QR_APP_MODE/);
+});
+
+test('panel: aviso de guardar pendiente neutral en modo app', () => {
+  const js = readPub('js/panel.js');
+  assert.match(js, /window\.QR_APP_MODE \? 'Guardar códigos QR en tu panel está disponible para cuentas Pro\./);
+});
