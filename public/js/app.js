@@ -252,24 +252,39 @@
     counter.hidden = false;
     counter.classList.toggle('empty', st.remaining <= 0);
     counter.replaceChildren();
+    // En la app Android (modo app) no se mencionan planes ni pagos: solo el conteo y, al final, iniciar sesión.
+    const app = !!window.QR_APP_MODE;
     if (st.remaining <= 0) {
-      counter.append(el('strong', { text: 'Ya usaste tus ' + st.limit + (st.limit === 1 ? ' código gratis' : ' códigos gratis') }), ' ', el('a', { href: '/precios', text: 'Suscríbete para generar más' }));
+      counter.append(el('strong', { text: 'Ya usaste tus ' + st.limit + (st.limit === 1 ? ' código gratis' : ' códigos gratis') }), ' ',
+        app ? (st.loggedIn ? '' : el('a', { href: '/login?next=/', text: 'Iniciar sesión' })) : el('a', { href: '/precios', text: 'Suscríbete para generar más' }));
     } else {
       const n = st.remaining;
-      counter.append(el('strong', { text: 'Te ' + (n === 1 ? 'queda 1 código gratis' : 'quedan ' + n + ' códigos gratis') }), ' de ' + st.limit + '. ', el('a', { href: '/precios', text: 'Ver plan Pro' }));
+      counter.append(el('strong', { text: 'Te ' + (n === 1 ? 'queda 1 código gratis' : 'quedan ' + n + ' códigos gratis') }), ' de ' + st.limit + '.');
+      if (!app) counter.append(' ', el('a', { href: '/precios', text: 'Ver plan Pro' }));
     }
   }
   async function loadFree() {
     try {
       const r = await C.api('GET', '/api/free');
-      if (r.ok) { freeState = r.data; renderCounter(); }
+      if (r.ok) {
+        freeState = r.data; renderCounter();
+        const sp = $('#save-panel'); if (sp && freeState.unlimited) sp.setAttribute('data-pro', '');
+      }
     } catch { /* sin contador */ }
   }
 
   async function showLimitModal(info) {
     if (!modal) return;
-    const cfg = await C.config().catch(() => ({}));
     const loggedIn = !!(info && info.loggedIn);
+    if (window.QR_APP_MODE) {
+      // Mensaje neutral en la app: sin precios ni compra; solo iniciar sesión si no hay sesión.
+      $('#limit-lead-app').textContent = loggedIn ? 'Llegaste al límite de códigos gratis de tu cuenta.' : 'Llegaste al límite de códigos gratis. Si ya tienes cuenta Pro, inicia sesión.';
+      $('#limit-actions-app').hidden = loggedIn;
+      modal.hidden = false;
+      modal.querySelector('.modal').focus();
+      return;
+    }
+    const cfg = await C.config().catch(() => ({}));
     const lead = $('#limit-lead');
     lead.textContent = loggedIn ? 'Tu cuenta gratuita incluye ' + (info.limit || 2) + ' códigos. Para seguir creando códigos QR, suscríbete a Pro. Cancelas cuando quieras.' : 'Crea una cuenta y suscríbete para seguir creando códigos QR. Cancelas cuando quieras.';
     const prices = $('#limit-prices');

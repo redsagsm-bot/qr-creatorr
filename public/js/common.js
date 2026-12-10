@@ -88,5 +88,10 @@ window.QRCommon = (function () {
     document.querySelectorAll('[data-year]').forEach((e) => { e.textContent = String(new Date().getFullYear()); });
   });
 
+  // Service worker mínimo (solo página sin conexión). No toca la API, Stripe ni /r/.
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  }
+
   return { config, me, api, showNotice, fmtDate, fmtMoney };
 })();
