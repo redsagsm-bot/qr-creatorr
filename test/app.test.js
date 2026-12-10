@@ -1,0 +1,155 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { server } = require('../server.js');
+const SEO = require('../lib/seo');
+
+let base;
+test.before(async () => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = 'http://127.0.0.1:' + server.address().port; });
+test.after(() => new Promise((r) => server.close(r)));
+
+test('manifest PWA: nombre, español, standalone, colores e íconos 192/512/maskable servidos', async () => {
+  const r = await fetch(base + '/manifest.webmanifest');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /application\/manifest\+json/);
+  const m = await r.json();
+  assert.equal(m.name, 'Generador QR');
+  assert.ok(m.short_name && m.short_name.length <= 12);
+  assert.equal(m.lang, 'es-MX');
+  assert.equal(m.display, 'standalone');
+  assert.equal(m.theme_color, '#0b5fff');
+  assert.ok(m.start_url.startsWith('/'));
+  for (const [size, purpose] of [['192x192', 'any'], ['512x512', 'any'], ['512x512', 'maskable']]) {
+    const icon = m.icons.find((i) => i.sizes === size && i.purpose === purpose);
+    assert.ok(icon, size + ' ' + purpose);
+    const ir = await fetch(base + icon.src);
+    assert.equal(ir.status, 200, icon.src);
+    assert.equal(ir.headers.get('content-type'), 'image/png');
+    const buf = Buffer.from(await ir.arrayBuffer());
+    assert.equal(buf.readUInt32BE(16) + 'x' + buf.readUInt32BE(20), size, icon.src);
+  }
+});
+
+test('service worker y página sin conexión', async () => {
+  const r = await fetch(base + '/sw.js');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /javascript/);
+  assert.equal(r.headers.get('cache-control'), 'no-cache');
+  const sw = await r.text();
+  // Solo navegaciones GET del mismo origen; nunca /api/ ni /r/
+  assert.match(sw, /req\.mode !== 'navigate'/);
+  assert.match(sw, /startsWith\('\/api\/'\)/);
+  assert.match(sw, /startsWith\('\/r\/'\)/);
+  const off = await fetch(base + '/offline.html');
+  assert.equal(off.status, 200);
+  assert.match(await off.text(), /noindex/);
+});
+
+test('assetlinks.json con el paquete y la huella de la llave de subida; huellas extra por ASSETLINKS_SHA256', async () => {
+  let r = await fetch(base + '/.well-known/assetlinks.json');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /application\/json/);
+  let j = await r.json();
+  assert.equal(j[0].relation[0], 'delegate_permission/common.handle_all_urls');
+  assert.equal(j[0].target.namespace, 'android_app');
+  assert.equal(j[0].target.package_name, 'com.qrgenerador.app');
+  assert.deepEqual(j[0].target.sha256_cert_fingerprints, ['B9:C8:95:CC:99:FE:DA:D4:03:E5:BD:09:46:0F:A7:72:D0:06:AE:C3:80:12:73:2D:50:50:8B:7C:9C:B6:9C:46']);
+  const extra = 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99';
+  process.env.ASSETLINKS_SHA256 = extra.toLowerCase() + ', basura';
+  try {
+    j = await (await fetch(base + '/.well-known/assetlinks.json')).json();
+    assert.equal(j[0].target.sha256_cert_fingerprints.length, 2);
+    assert.equal(j[0].target.sha256_cert_fingerprints[1], extra);
+  } finally { delete process.env.ASSETLINKS_SHA256; }
+});
+
+test('todas las páginas cargan appmode.js en el <head> (sin defer) y enlazan el manifest', async () => {
+  const paths = [...SEO.PAGES.map((p) => p.path), '/precios', '/terminos', '/privacidad', '/login', '/registro', '/panel', '/cuenta', '/recuperar', '/restablecer', '/no-existe'];
+  for (const p of paths) {
+    const html = await (await fetch(base + p)).text();
+    const head = html.slice(0, html.indexOf('</head>'));
+    assert.ok(head.includes('<script src="/js/appmode.js"></script>'), p);
+    assert.ok(head.includes('<link rel="manifest" href="/manifest.webmanifest">'), p);
+  }
+});
+
+test('modal del límite: versión web con precios y versión app neutral solo con iniciar sesión', async () => {
+  const html = await (await fetch(base + '/')).text();
+  const modal = html.slice(html.indexOf('id="limit-modal"'));
+  const app = /<p class="modal-lead" id="limit-lead-app" data-app-only>([^<]*)<\/p>\s*<div class="modal-actions" data-web-only>[\s\S]*?<div class="modal-actions" id="limit-actions-app" data-app-only>([\s\S]*?)<\/div>/.exec(modal);
+  assert.ok(app, 'bloque de la app');
+  assert.equal(app[1], 'Llegaste al límite de códigos gratis. Si ya tienes cuenta Pro, inicia sesión.');
+  assert.match(app[2], /href="\/login\?next=\/"/);
+  assert.ok(!/precio|suscri|\$|MXN|plan/i.test(app[1] + app[2]));
+  for (const id of ['limit-prices', 'limit-lead', 'limit-login']) assert.match(modal, new RegExp('id="' + id + '"[^>]*data-web-only'));
+  // el texto "Para más, elige un plan Pro" se oculta en la app
+  assert.match(html, /<span data-web-only> Para más, elige un <a href="\/precios">plan Pro<\/a>\.<\/span>/);
+});
+
+test('CSS del modo app oculta precios, Pro, pagos y enlaces a /precios', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
+  for (const sel of ['html:not(.app-mode) [data-app-only]', 'html.app-mode [data-web-only]', 'html.app-mode a[href^="/precios"]', 'html.app-mode .pro-banner', 'html.app-mode #upsell', 'html.app-mode #a-upgrade', 'html.app-mode #a-portal', 'html.app-mode #save-panel:not([data-pro])']) {
+    assert.ok(css.includes(sel), sel);
+  }
+});
+
+// Ejecuta appmode.js con un DOM mínimo simulado.
+function runAppMode({ url, referrer = '', stored = null }) {
+  const u = new URL(url);
+  const store = new Map(stored ? [['qr_app_mode', stored]] : []);
+  const classes = new Set();
+  const calls = { replace: null, replaceState: null };
+  const removed = [];
+  const mkLink = (href) => ({ href, nextSibling: { nodeType: 3, nodeValue: ' · ', parentNode: { removeChild: (n) => removed.push('sep') } }, previousSibling: null, parentNode: { removeChild: () => removed.push(href) } });
+  const links = [mkLink('/precios'), mkLink('/registro?next=/precios')];
+  const ctx = {
+    URLSearchParams,
+    location: { search: u.search, pathname: u.pathname, hash: '', replace: (to) => { calls.replace = to; } },
+    history: { state: null, replaceState: (s, t, to) => { calls.replaceState = to; } },
+    sessionStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
+    document: {
+      referrer,
+      readyState: 'complete',
+      documentElement: { classList: { add: (c) => classes.add(c) } },
+      querySelectorAll: () => links,
+      addEventListener: () => {},
+    },
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'appmode.js'), 'utf8'), ctx);
+  return { on: ctx.QR_APP_MODE, appClass: classes.has('app-mode'), store, calls, removed };
+}
+
+test('appmode.js: ?app=android activa el modo app, lo guarda en sessionStorage y limpia la URL', () => {
+  const r = runAppMode({ url: 'https://www.qr-generador.com/?app=android' });
+  assert.equal(r.on, true);
+  assert.equal(r.appClass, true);
+  assert.equal(r.store.get('qr_app_mode'), '1');
+  assert.equal(r.calls.replaceState, '/');
+  assert.ok(r.removed.includes('/precios') && r.removed.includes('/registro?next=/precios') && r.removed.includes('sep'));
+});
+
+test('appmode.js: referrer android-app:// también activa; el indicador sigue en otras páginas de la misma pestaña', () => {
+  assert.equal(runAppMode({ url: 'https://www.qr-generador.com/', referrer: 'android-app://com.qrgenerador.app/' }).on, true);
+  const r = runAppMode({ url: 'https://www.qr-generador.com/login', stored: '1' });
+  assert.equal(r.on, true);
+  assert.equal(r.appClass, true);
+});
+
+test('appmode.js: en la web normal no cambia nada', () => {
+  const r = runAppMode({ url: 'https://www.qr-generador.com/precios?plan=month' });
+  assert.equal(r.on, false);
+  assert.equal(r.appClass, false);
+  assert.equal(r.calls.replace, null);
+  assert.deepEqual(r.removed, []);
+  const w = runAppMode({ url: 'https://www.qr-generador.com/?app=web', stored: '1' });
+  assert.equal(w.on, false);
+});
+
+test('appmode.js: en la app, /precios redirige al generador', () => {
+  const r = runAppMode({ url: 'https://www.qr-generador.com/precios', stored: '1' });
+  assert.equal(r.calls.replace, '/');
+});
