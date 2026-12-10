@@ -744,11 +744,20 @@ function handleShortLink(req, res, code) {
 }
 
 // ---------------------------------------------------------------- Servidor
+const APEX_REDIRECTS = new Set(String(process.env.APEX_REDIRECT_HOSTS || 'qr-generador.com').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
+
 async function handler(req, res) {
   securityHeaders(res);
   let url, pathname;
   try { url = new URL(req.url, 'http://x'); pathname = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Solicitud inválida', 'text/plain; charset=utf-8'); }
   if (pathname.includes('\0') || pathname.split('/').includes('..')) return send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
+
+  // Dominio raíz qr-generador.com -> www.qr-generador.com (301). El dominio railway.app NO se redirige:
+  // ahí viven el webhook de Stripe y los QR dinámicos ya impresos.
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
+    if (APEX_REDIRECTS.has(reqHost)) return redirect(res, 'https://www.' + reqHost + (req.url || '/'), 301);
+  }
 
   if (pathname.startsWith('/api/')) {
     if (!['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) return json(res, 405, { error: 'Método no permitido' });
