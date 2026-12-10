@@ -36,8 +36,14 @@
 <p>Los códigos QR estáticos se generan en tu navegador. Lo que escribes y los logos que subes no se envían a nuestros servidores, salvo que decidas guardarlos en tu panel.</p>
 <h2>Datos de tu cuenta</h2>
 <p>Si creas una cuenta guardamos tu correo electrónico y tu contraseña cifrada (con scrypt, no se guarda en texto). También guardamos los códigos QR que decides guardar en tu panel: nombre, carpeta, contenido o destino y diseño.</p>
+<div data-web-only>
 <h2>Pagos</h2>
 <p>Los pagos los procesa Stripe. No vemos ni guardamos los datos de tu tarjeta. Guardamos identificadores de cliente y suscripción de Stripe y el estado de tu plan.</p>
+</div>
+<div data-app-only>
+<h2>Plan de tu cuenta</h2>
+<p>Si tienes una cuenta Pro, guardamos el estado de tu plan para saber qué funciones puedes usar.</p>
+</div>
 <h2>Estadísticas de escaneos</h2>
 <p>Cuando alguien escanea un código QR dinámico registramos la fecha, el país y la ciudad aproximados, el tipo de dispositivo y el sistema operativo. <strong>No guardamos la dirección IP</strong>: solo un identificador anónimo (hash) que cambia cada día, para estimar visitantes únicos. Para obtener país y ciudad consultamos un servicio de geolocalización por IP (ipwho.is) y descartamos la IP.</p>
 <h2>Cookies</h2>

@@ -20,8 +20,8 @@
     const st = STATUS[s.status] || [s.status, 'off'];
     const sp = document.createElement('span');
     sp.className = 'status-pill ' + st[1];
-    sp.textContent = s.manual && s.status === 'none' ? 'Pro (cortesía)' : st[0];
-    if (s.cancelAtPeriodEnd) sp.textContent += ' · se cancela al final del periodo';
+    sp.textContent = window.QR_APP_MODE ? (user.pro ? 'Pro' : 'Gratis') : (s.manual && s.status === 'none' ? 'Pro (cortesía)' : st[0]);
+    if (s.cancelAtPeriodEnd && !window.QR_APP_MODE) sp.textContent += ' · se cancela al final del periodo';
     $('#a-status').replaceChildren(sp);
     $('#a-interval').textContent = s.interval === 'year' ? 'Anual' : s.interval === 'quarter' ? 'Trimestral' : s.interval === 'month' ? 'Mensual' : '—';
     $('#a-renew-label').textContent = s.cancelAtPeriodEnd ? 'Termina el' : 'Próxima renovación';
