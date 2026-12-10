@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="DX_Ks2KCBn0yDeANL4KUP21V_7mAkaKlkVgqYsp3ap0" />
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/js/appmode.js"></script>
 <title>Mi cuenta | Generador QR</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0b5fff">
@@ -41,7 +43,7 @@
         <a class="btn primary" href="/precios" id="a-upgrade">Mejorar a Pro</a>
         <button type="button" class="btn" id="a-portal" hidden>Administrar suscripción</button>
       </div>
-      <p class="hint">En el portal de Stripe puedes cambiar tu tarjeta, cambiar entre mensual, trimestral y anual, ver facturas o cancelar.</p>
+      <p class="hint" data-web-only>En el portal de Stripe puedes cambiar tu tarjeta, cambiar entre mensual, trimestral y anual, ver facturas o cancelar.</p>
       <p class="notice err" id="a-msg" role="alert" hidden></p>
     </section>
 
