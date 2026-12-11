@@ -26,7 +26,9 @@ test('GET / sirve la página principal con SEO básico', async () => {
   assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>(?!\s*\{)[\s\S]*?<\/script>/.test(html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '')), 'sin scripts inline');
   const csp = r.headers.get('content-security-policy') || '';
   assert.match(csp, /script-src 'self'/);
-  assert.ok(!/unsafe-inline/.test(csp));
+  assert.ok(!/unsafe-inline/.test((/script-src[^;]*/.exec(csp) || [''])[0]), 'sin scripts en línea');
+  assert.match(csp, /script-src[^;]*https:\/\/\*\.smartsuppchat\.com/);
+  assert.match(csp, /connect-src[^;]*wss:\/\/\*\.smartsuppchat\.com/);
 });
 
 test('/index.html redirige a /', async () => {

@@ -59,13 +59,31 @@ function smtpConfigured() {
 }
 function stripeConfigured() { return !!stripe; }
 
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  // El widget de Smartsupp inserta un bloque <style> con sus estilos, por eso style-src permite 'unsafe-inline'.
+  // Los scripts en línea siguen prohibidos (script-src sin 'unsafe-inline').
+  "style-src 'self' 'unsafe-inline' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  "img-src 'self' data: blob: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  "connect-src 'self' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com wss://*.smartsupp.com wss://*.smartsuppchat.com wss://*.smartsuppcdn.com",
+  "font-src 'self' data: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  "media-src 'self' data: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  "frame-src https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 function securityHeaders(res, { redirect = false } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  // Sin scripts de terceros: todo el JS y CSS es propio. Los pagos ocurren en la página de Stripe (redirección).
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  // Scripts propios más el chat en vivo de Smartsupp (/js/chat.js). Los pagos ocurren en la página de Stripe (redirección).
+  res.setHeader('Content-Security-Policy', CSP);
 }
 
 const COMPRESSIBLE = /^(text\/|application\/(json|javascript|xml|manifest\+json)|image\/svg\+xml)/;

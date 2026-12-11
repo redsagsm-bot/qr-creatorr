@@ -203,3 +203,20 @@ test('panel: aviso de guardar pendiente neutral en modo app', () => {
   const js = readPub('js/panel.js');
   assert.match(js, /window\.QR_APP_MODE \? 'Guardar códigos QR en tu panel está disponible para cuentas Pro\./);
 });
+
+test('chat Smartsupp: /js/chat.js en las páginas públicas (no en /admin ni offline) y no se carga en modo app', async () => {
+  const fs2 = require('node:fs');
+  for (const p of ['/', '/qr-wifi', '/acortador', '/precios', '/login', '/registro', '/panel', '/cuenta', '/terminos', '/privacidad', '/recuperar', '/restablecer', '/no-existe']) {
+    const html = await (await fetch(base + p)).text();
+    assert.match(html, /<script src="\/js\/chat\.js" defer><\/script>/, p);
+    assert.ok(html.indexOf('/js/appmode.js') < html.indexOf('/js/chat.js'), p);
+  }
+  const pub = (f) => fs2.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+  assert.ok(!/chat\.js|smartsupp/i.test(pub('admin.html')));
+  assert.ok(!/chat\.js|smartsupp/i.test(pub('offline.html')));
+  const js = pub('js/chat.js');
+  assert.match(js, /if \(window\.QR_APP_MODE \|\| document\.documentElement\.classList\.contains\('app-mode'\)\) return;/);
+  assert.match(js, /_smartsupp\.key = '02203bc2cad705dc383abdfc5c7c7849e0b226c3'/);
+  const r = await fetch(base + '/js/chat.js');
+  assert.equal(r.status, 200);
+});
