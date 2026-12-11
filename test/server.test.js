@@ -73,3 +73,21 @@ test('/health responde ok', async () => {
   const r = await fetch(base + '/health');
   assert.deepEqual(await r.json(), { ok: true });
 });
+
+test('CSP permite Google AdSense (scripts, marcos y conexiones) sin scripts en línea; /ads.txt con el ID de editor', async () => {
+  const r = await fetch(base + '/');
+  const csp = r.headers.get('content-security-policy') || '';
+  const dir = (name) => (new RegExp('(?:^|; )' + name + ' ([^;]*)').exec(csp) || ['', ''])[1];
+  for (const d of ['https://pagead2.googlesyndication.com', 'https://*.googlesyndication.com', 'https://*.google.com', 'https://*.googleadservices.com', 'https://*.doubleclick.net', 'https://*.gstatic.com', 'https://adservice.google.com', 'https://*.adtrafficquality.google', 'https://fundingchoicesmessages.google.com']) {
+    assert.ok(dir('script-src').includes(d), 'script-src ' + d);
+    assert.ok(dir('connect-src').includes(d), 'connect-src ' + d);
+  }
+  for (const d of ['https://googleads.g.doubleclick.net', 'https://tpc.googlesyndication.com', 'https://*.google.com', 'https://*.doubleclick.net', 'https://*.googlesyndication.com']) assert.ok(dir('frame-src').includes(d), 'frame-src ' + d);
+  assert.ok(dir('img-src').includes('https:'));
+  assert.ok(!dir('script-src').includes('unsafe-inline'));
+  assert.match(dir('script-src'), /smartsuppchat/);
+  const a = await fetch(base + '/ads.txt');
+  assert.equal(a.status, 200);
+  assert.match(a.headers.get('content-type'), /text\/plain/);
+  assert.equal((await a.text()).trim(), 'google.com, pub-9999537323613489, DIRECT, f08c47fec0942fa0');
+});

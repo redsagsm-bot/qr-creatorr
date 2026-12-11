@@ -61,15 +61,16 @@ function stripeConfigured() { return !!stripe; }
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  // Google AdSense (etiqueta en index.html, commit 3d3e22d): dominios según la guía de CSP de Google.
+  "script-src 'self' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.googleadservices.com https://*.doubleclick.net https://*.gstatic.com https://adservice.google.com https://*.adtrafficquality.google https://fundingchoicesmessages.google.com",
   // El widget de Smartsupp inserta un bloque <style> con sus estilos, por eso style-src permite 'unsafe-inline'.
   // Los scripts en línea siguen prohibidos (script-src sin 'unsafe-inline').
-  "style-src 'self' 'unsafe-inline' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
-  "img-src 'self' data: blob: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
-  "connect-src 'self' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com wss://*.smartsupp.com wss://*.smartsuppchat.com wss://*.smartsuppcdn.com",
-  "font-src 'self' data: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  "style-src 'self' 'unsafe-inline' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com https://*.googlesyndication.com https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com wss://*.smartsupp.com wss://*.smartsuppchat.com wss://*.smartsuppcdn.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.googleadservices.com https://*.doubleclick.net https://*.gstatic.com https://adservice.google.com https://*.adtrafficquality.google https://fundingchoicesmessages.google.com",
+  "font-src 'self' data: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com https://fonts.gstatic.com",
   "media-src 'self' data: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
-  "frame-src https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
+  "frame-src https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.googlesyndication.com https://*.adtrafficquality.google",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
