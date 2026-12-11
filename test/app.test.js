@@ -220,3 +220,21 @@ test('chat Smartsupp: /js/chat.js en las páginas públicas (no en /admin ni off
   const r = await fetch(base + '/js/chat.js');
   assert.equal(r.status, 200);
 });
+
+test('AdSense: la etiqueta sale de index.html a /js/ads.js, que no la carga en modo app; meta google-adsense-account en las páginas públicas', async () => {
+  const fs2 = require('node:fs');
+  const pub = (f) => fs2.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+  const home = await (await fetch(base + '/')).text();
+  assert.ok(!/adsbygoogle\.js/.test(home), 'index.html ya no carga adsbygoogle.js directamente');
+  assert.match(home, /<script src="\/js\/ads\.js" defer><\/script>/);
+  assert.ok(home.indexOf('/js/appmode.js') < home.indexOf('/js/ads.js'));
+  const js = pub('js/ads.js');
+  assert.match(js, /if \(appMode\)/);
+  assert.match(js, /window\.QR_APP_MODE \|\| document\.documentElement\.classList\.contains\('app-mode'\)/);
+  assert.match(js, /adsbygoogle\.js\?client=ca-pub-9999537323613489/);
+  assert.equal((await fetch(base + '/js/ads.js')).status, 200);
+  for (const p of [...SEO.PAGES.map((x) => x.path), '/acortador', '/precios', '/login', '/registro', '/terminos', '/privacidad']) {
+    assert.match(await (await fetch(base + p)).text(), /<meta name="google-adsense-account" content="ca-pub-9999537323613489">/, p);
+  }
+  assert.match(pub('css/styles.css'), /html\.app-mode ins\.adsbygoogle/);
+});

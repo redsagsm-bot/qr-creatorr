@@ -298,3 +298,6 @@ html.app-mode #save-panel:not([data-pro]){display:none!important}
 .bar{flex:1;background:#0b5fff;border-radius:2px 2px 0 0;min-height:4px}
 .stat-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem}
 .stat-col h4{margin:.25rem 0}
+
+/* Anuncios: nunca en el modo app de Android */
+html.app-mode ins.adsbygoogle, html.app-mode .ad-slot, html.app-mode .google-auto-placed{display:none!important}
