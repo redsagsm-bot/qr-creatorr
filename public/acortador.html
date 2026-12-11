@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="DX_Ks2KCBn0yDeANL4KUP21V_7mAkaKlkVgqYsp3ap0" />
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/js/appmode.js"></script>
+<title>Acortador de links gratis, con estadísticas y QR | Generador QR</title>
+<meta name="description" content="Acorta cualquier enlace largo en segundos y copia tu link corto. Crea su código QR con un clic y mide cuántas personas lo abren. Gratis, en español y sin instalar nada.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="/acortador">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_MX">
+<meta property="og:site_name" content="Generador QR">
+<meta property="og:title" content="Acortador de links gratis, con estadísticas y QR | Generador QR">
+<meta property="og:description" content="Acorta cualquier enlace largo en segundos y copia tu link corto. Crea su código QR con un clic y mide cuántas personas lo abren. Gratis, en español y sin instalar nada.">
+<meta property="og:image" content="/img/og-image.png">
+<meta name="theme-color" content="#0b5fff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/styles.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Acortador de links | Generador QR", "url": "https://www.qr-generador.com/acortador", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Web", "inLanguage": "es-MX", "description": "Acorta cualquier enlace largo en segundos y copia tu link corto. Crea su código QR con un clic y mide cuántas personas lo abren. Gratis, en español y sin instalar nada.", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "MXN"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "¿Es gratis el acortador de links?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. Puedes crear hasta 3 links cortos gratis, sin tarjeta. Los links gratis siguen funcionando sin fecha de vencimiento."}}, {"@type": "Question", "name": "¿Los links cortos caducan?", "acceptedAnswer": {"@type": "Answer", "text": "No. Un link corto sigue funcionando mientras no lo borres o incumpla las reglas del servicio, aunque tu cuenta cambie de plan."}}, {"@type": "Question", "name": "¿Puedo ver cuántas personas abrieron mi link?", "acceptedAnswer": {"@type": "Answer", "text": "Sí, con una cuenta gratis. Crea una cuenta o inicia sesión y verás los clics totales y por día de los últimos 7 días."}}, {"@type": "Question", "name": "¿Qué enlaces no se pueden acortar?", "acceptedAnswer": {"@type": "Answer", "text": "Solo aceptamos direcciones http:// y https://. Bloqueamos enlaces a este mismo sitio, enlaces ya acortados con otros servicios, páginas que suplantan bancos o marcas, y destinos marcados como peligrosos. Si un link incumple las reglas, lo desactivamos y mostramos una advertencia."}}, {"@type": "Question", "name": "¿Puedo hacer un código QR de mi link corto?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. Después de acortar, pulsa “Crear QR” y se abre el generador con tu link corto ya cargado. Descarga el QR en PNG o SVG."}}]}]}</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      <span>Generador <strong>QR</strong></span>
+    </a>
+    <nav aria-label="Secciones">
+      <a href="/">Crear QR</a>
+      <a href="/acortador">Acortador</a>
+      <a href="/precios">Precios</a>
+      <a href="/login" data-nav-auth>Iniciar sesión</a>
+      <a href="/registro" class="nav-cta" data-nav-register>Crear cuenta</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap shortener">
+  <section class="hero">
+    <h1>Acortador de links gratis</h1>
+    <p>Pega un enlace largo y obtén un link corto para compartir por WhatsApp, redes o impresos. Crea su código QR con un clic y mide cuántas personas lo abren.</p>
+  </section>
+
+  <section class="panel short-box" aria-label="Acortar un enlace">
+    <form id="link-form" novalidate>
+      <label class="field" for="link-url">Enlace largo
+        <input type="url" id="link-url" placeholder="https://tusitio.mx/una/direccion/muy/larga" maxlength="2000" autocomplete="off" required>
+      </label>
+      <label class="field" id="slug-field" for="link-slug" hidden>Nombre personalizado (opcional)
+        <input type="text" id="link-slug" placeholder="mi-tienda" maxlength="40" autocomplete="off">
+        <span class="hint">Entre 3 y 40 caracteres: letras minúsculas, números y guiones. Ejemplo: <span data-short-host>www.qr-generador.com</span>/r/mi-tienda</span>
+      </label>
+      <button type="submit" class="btn primary" id="link-submit">Acortar enlace</button>
+    </form>
+    <p class="notice err" id="link-msg" role="alert" hidden></p>
+    <div class="short-result" id="link-result" hidden>
+      <p class="hint">Tu link corto</p>
+      <div class="short-url"><a id="result-url" href="#" target="_blank" rel="noopener"></a></div>
+      <div class="row-btns">
+        <button type="button" class="btn primary" id="result-copy">Copiar</button>
+        <a class="btn" id="result-qr" href="/">Crear QR de este link</a>
+      </div>
+    </div>
+    <p class="hint" id="link-quota"></p>
+    <p class="hint" data-web-only id="pro-hint">Con <strong>Pro</strong>: links ilimitados, nombre personalizado, cambiar el destino y estadísticas completas. <a href="/precios">Ver planes</a></p>
+  </section>
+
+  <section class="panel" aria-label="Mis links cortos" id="mine" hidden>
+    <h2>Mis links cortos</h2>
+    <p class="hint" id="anon-hint" hidden>Para ver cuántas personas abren tus links, <a href="/registro?next=/acortador">crea una cuenta gratis</a> o <a href="/login?next=/acortador">inicia sesión</a>. Tus links actuales pasarán a tu cuenta.</p>
+    <div id="links-list" class="links-list"></div>
+  </section>
+
+  <section class="how wrap" aria-label="Cómo acortar un link">
+    <h2>Cómo acortar un link</h2>
+    <ol class="steps">
+      <li><strong>Pega tu enlace.</strong><span>Cualquier dirección que empiece con https:// o http://.</span></li>
+      <li><strong>Pulsa “Acortar enlace”.</strong><span>Se crea al instante un link corto de qr-generador.com.</span></li>
+      <li><strong>Cópialo o haz su QR.</strong><span>Compártelo donde quieras o descarga su código QR en PNG o SVG.</span></li>
+    </ol>
+  </section>
+
+  <section class="faq wrap" id="faq" aria-label="Preguntas frecuentes">
+    <h2>Preguntas frecuentes</h2>
+    <details><summary>¿Es gratis el acortador de links?</summary><p>Sí. Puedes crear hasta 3 links cortos gratis, sin tarjeta. Los links gratis siguen funcionando sin fecha de vencimiento.</p></details>
+<details><summary>¿Los links cortos caducan?</summary><p>No. Un link corto sigue funcionando mientras no lo borres o incumpla las reglas del servicio, aunque tu cuenta cambie de plan.</p></details>
+<details><summary>¿Puedo ver cuántas personas abrieron mi link?</summary><p>Sí, con una cuenta gratis. Crea una cuenta o inicia sesión y verás los clics totales y por día de los últimos 7 días.</p></details>
+<details data-web-only><summary>¿Qué incluye Pro en el acortador?</summary><p>Links ilimitados, nombre personalizado (por ejemplo, qr-generador.com/r/mi-tienda), cambiar el destino cuando quieras y estadísticas completas: clics por día, país aproximado, dispositivo y de dónde llegan.</p></details>
+<details data-web-only><summary>¿Puedo cambiar a dónde lleva un link después de compartirlo?</summary><p>Con una cuenta Pro, sí: editas el destino y el mismo link corto lleva al nuevo sitio. Por eso usamos redirección temporal (302).</p></details>
+<details><summary>¿Qué enlaces no se pueden acortar?</summary><p>Solo aceptamos direcciones http:// y https://. Bloqueamos enlaces a este mismo sitio, enlaces ya acortados con otros servicios, páginas que suplantan bancos o marcas, y destinos marcados como peligrosos. Si un link incumple las reglas, lo desactivamos y mostramos una advertencia.</p></details>
+<details><summary>¿Puedo hacer un código QR de mi link corto?</summary><p>Sí. Después de acortar, pulsa “Crear QR” y se abre el generador con tu link corto ya cargado. Descarga el QR en PNG o SVG.</p></details>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>© <span data-year>2026</span> Generador QR.</p>
+    <p class="footer-links"><a href="/acortador">Acortador de links</a> · <a href="/precios">Precios</a> · <a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></p>
+    <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
+  </div>
+</footer>
+<script src="/js/common.js" defer></script>
+<script src="/js/links.js" defer></script>
+</body></html>

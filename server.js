@@ -19,6 +19,7 @@ const { sendMail } = require('./lib/smtp');
 const ADM = require('./lib/admin');
 const FREE = require('./lib/free');
 const SEO = require('./lib/seo');
+const LK = require('./lib/links');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -28,6 +29,7 @@ if (process.env.NODE_TEST_CONTEXT && !process.env.DATA_DIR) process.env.DATA_DIR
 const db = openDb();
 const SECRET = appSecret(db);
 FREE.migrate(db);
+LK.migrate(db);
 const stripe = keyLooksValid(process.env.STRIPE_SECRET_KEY) ? createStripeClient({ secretKey: process.env.STRIPE_SECRET_KEY, baseUrl: process.env.STRIPE_API_BASE || undefined }) : null;
 
 const TYPES = {
@@ -110,6 +112,7 @@ const PAGES = {
   '/privacidad': 'privacidad.html',
   '/recuperar': 'recuperar.html',
   '/restablecer': 'restablecer.html',
+  '/acortador': 'acortador.html',
 };
 
 function serveHtml(req, res, file, status = 200, seoPage = null) {
@@ -335,6 +338,106 @@ async function handleStripeEvent(event) {
   }
 }
 
+
+// ---------------------------------------------------------------- Acortador de enlaces
+const linkLimiter = A.createRateLimiter({ limit: Number(process.env.LINK_RATE_LIMIT) || 10, windowMs: 60 * 60e3 });
+
+function ownLinkHosts(req) {
+  const hosts = new Set([...LEGACY_HOSTS, ...APEX_REDIRECTS]);
+  for (const h of [...hosts]) hosts.add('www.' + h);
+  try { const p = billing.publicUrl(); if (p) hosts.add(new URL(p).host.toLowerCase()); } catch { /* sin PUBLIC_URL */ }
+  try { hosts.add(new URL(baseUrl(req)).host.toLowerCase()); } catch { /* sin host */ }
+  return [...hosts];
+}
+function linkOwner(req) {
+  const user = A.sessionUser(db, req);
+  return { user, userId: user ? user.id : null, anonId: FREE.readAnonId(SECRET, req) };
+}
+function linkJson(r, base, showClicks) {
+  return { id: r.id, code: r.code, shortUrl: base + '/r/' + r.code, destination: r.destination, custom: !!r.custom, disabled: !!r.disabled, clicks: showClicks ? (r.clicks || 0) : null, createdAt: r.created_at };
+}
+const COUNTRY_NAMES = (() => { try { return new Intl.DisplayNames(['es'], { type: 'region' }); } catch { return null; } })();
+function countryName(code) { if (!code || code === 'Desconocido') return 'Desconocido'; try { return (COUNTRY_NAMES && COUNTRY_NAMES.of(code)) || code; } catch { return code; } }
+
+async function linksApi(req, res, pathname, url, method) {
+  const base = baseUrl(req);
+  const o = linkOwner(req);
+  const pro = !!(o.user && A.isPro(o.user));
+  const limit = pro ? null : LK.freeLimit();
+
+  if (pathname === '/api/links' && method === 'GET') {
+    const rows = o.userId || o.anonId ? LK.list(db, o) : [];
+    return json(res, 200, { links: rows.map((r) => linkJson(r, base, !!o.userId)), used: rows.length, limit, pro, loggedIn: !!o.userId });
+  }
+
+  if (pathname === '/api/links' && method === 'POST') {
+    const ip = A.clientIp(req);
+    if (!linkLimiter.check('link:' + ip)) return json(res, 429, { error: 'Demasiados enlaces en poco tiempo. Espera un rato e inténtalo de nuevo.' });
+    linkLimiter.hit('link:' + ip);
+    const b = await readJson(req, 8192);
+    const v = LK.validateDestination(b.url, ownLinkHosts(req));
+    if (!v.ok) return json(res, 400, { error: v.error, reason: v.reason });
+    let slug = null;
+    if (b.slug !== undefined && String(b.slug).trim() !== '') {
+      if (!pro) return json(res, 402, { error: 'Los nombres personalizados son para cuentas Pro.', code: 'solo_pro', upgrade: true });
+      const sv = LK.validateSlug(b.slug);
+      if (!sv.ok) return json(res, 400, { error: sv.error, reason: 'slug' });
+      if (LK.codeTaken(db, sv.slug)) return json(res, 409, { error: 'Ese nombre ya está en uso. Elige otro.', reason: 'slug_taken' });
+      slug = sv.slug;
+    }
+    const extra = {};
+    const ipH = FREE.ipHash(SECRET, ip);
+    if (!o.userId && !o.anonId) {
+      const cookieValue = FREE.newAnonCookie(SECRET);
+      o.anonId = cookieValue.split('.')[0];
+      extra['Set-Cookie'] = FREE.anonCookieHeader(cookieValue, A.isSecure(req));
+    }
+    const used = LK.countOwned(db, o);
+    if (!pro) {
+      if (used >= limit || (!o.userId && LK.countAnonByIp(db, ipH) >= LK.anonIpLimit())) {
+        return json(res, 402, { error: 'Llegaste al límite de enlaces gratis (' + limit + ').', code: 'limite_enlaces', upgrade: true, limit, used, loggedIn: !!o.userId }, extra);
+      }
+    } else if (used >= LK.proLimit()) {
+      return json(res, 402, { error: 'Llegaste al límite de enlaces de tu cuenta.', code: 'limite_enlaces', limit: LK.proLimit(), used }, extra);
+    }
+    if (await LK.safeBrowsingBlocked(v.url)) return json(res, 400, { error: 'Google Safe Browsing marca ese destino como peligroso. No lo podemos acortar.', reason: 'safe_browsing' }, extra);
+    let code = slug;
+    if (!code) { code = LK.freshCode(db); if (!code) return json(res, 500, { error: 'No se pudo generar el enlace. Inténtalo de nuevo.' }, extra); }
+    let id;
+    try { id = LK.insert(db, { userId: o.userId, anonId: o.anonId, ipH, code, destination: v.url, custom: !!slug }); } catch { return json(res, 409, { error: 'Ese nombre ya está en uso. Elige otro.', reason: 'slug_taken' }, extra); }
+    const row = LK.getOwned(db, id, o);
+    return json(res, 201, { link: linkJson(row, base, !!o.userId), used: used + 1, limit }, extra);
+  }
+
+  const m = /^\/api\/links\/(\d+)(\/stats)?$/.exec(pathname);
+  if (!m) return json(res, 404, { error: 'No encontrado' });
+  if (m[2] === '/stats' && method === 'GET' && !o.userId) return json(res, 401, { error: 'Crea una cuenta gratis o inicia sesión para ver las estadísticas.', code: 'requiere_cuenta' });
+  const row = LK.getOwned(db, Number(m[1]), o);
+  if (!row) return json(res, 404, { error: 'No encontramos ese enlace.' });
+
+  if (m[2] === '/stats' && method === 'GET') {
+    const days = pro ? Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365) : 7;
+    const st = LK.stats(db, row.id, { days, full: pro, dayKey: AN.dayKey });
+    if (st.countries) st.countries = st.countries.map((c) => ({ name: countryName(c.name), count: c.count }));
+    return json(res, 200, st);
+  }
+  if (method === 'PATCH' || method === 'PUT') {
+    if (!pro) return json(res, 402, { error: 'Cambiar el destino de un enlace es una función Pro.', code: 'solo_pro', upgrade: true });
+    if (row.disabled) return json(res, 403, { error: 'Este enlace fue desactivado y no se puede editar.' });
+    const b = await readJson(req, 8192);
+    const v = LK.validateDestination(b.url, ownLinkHosts(req));
+    if (!v.ok) return json(res, 400, { error: v.error, reason: v.reason });
+    if (await LK.safeBrowsingBlocked(v.url)) return json(res, 400, { error: 'Google Safe Browsing marca ese destino como peligroso.', reason: 'safe_browsing' });
+    db.prepare('UPDATE links SET destination = ?, updated_at = ? WHERE id = ?').run(v.url, Date.now(), row.id);
+    return json(res, 200, { link: linkJson(LK.getOwned(db, row.id, o), base, true) });
+  }
+  if (method === 'DELETE') {
+    db.prepare('DELETE FROM links WHERE id = ?').run(row.id);
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 405, { error: 'Método no permitido' });
+}
+
 // ---------------------------------------------------------------- API
 function requireUser(req, res) {
   const u = A.sessionUser(db, req);
@@ -404,6 +507,7 @@ async function api(req, res, pathname, url) {
     const r = db.prepare('INSERT INTO users (email, pass_hash, created_at) VALUES (?, ?, ?)').run(email, A.hashPassword(b.password), Date.now());
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), Number(r.lastInsertRowid));
     FREE.carryOver(db, Number(r.lastInsertRowid), { anonId: FREE.readAnonId(SECRET, req), ipH: FREE.ipHash(SECRET, A.clientIp(req)) });
+    LK.carryOver(db, Number(r.lastInsertRowid), FREE.readAnonId(SECRET, req));
     const token = A.createSession(db, Number(r.lastInsertRowid));
     const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
     return json(res, 201, { user: publicUser(u) }, { 'Set-Cookie': sessionCookies(req, token) });
@@ -424,6 +528,7 @@ async function api(req, res, pathname, url) {
     loginLimiter.reset(emKey);
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), u.id);
     FREE.carryOver(db, u.id, { anonId: FREE.readAnonId(SECRET, req), ipH: FREE.ipHash(SECRET, A.clientIp(req)) });
+    LK.carryOver(db, u.id, FREE.readAnonId(SECRET, req));
     const token = A.createSession(db, u.id);
     return json(res, 200, { user: publicUser(u) }, { 'Set-Cookie': sessionCookies(req, token) });
   }
@@ -501,6 +606,8 @@ async function api(req, res, pathname, url) {
     return json(res, 200, out, extra);
   }
 
+  if (pathname === '/api/links' || pathname.startsWith('/api/links/')) return linksApi(req, res, pathname, url, method);
+
   if (pathname === '/api/qr' && method === 'GET') {
     const u = requireUser(req, res); if (!u) return;
     const rows = db.prepare(`SELECT q.*, (SELECT COUNT(*) FROM scans s WHERE s.qr_id = q.id) AS scans FROM qr_codes q WHERE q.user_id = ? ORDER BY q.updated_at DESC`).all(u.id);
@@ -526,7 +633,7 @@ async function api(req, res, pathname, url) {
       const dest = validDestination(b.destination);
       if (!dest) return json(res, 400, { error: 'Escribe un destino válido que empiece con https:// o http://' });
       let code;
-      for (let i = 0; i < 10; i++) { const c = newCode(); if (!db.prepare('SELECT 1 FROM qr_codes WHERE code = ?').get(c)) { code = c; break; } }
+      for (let i = 0; i < 10; i++) { const c = newCode(); if (!LK.codeTaken(db, c)) { code = c; break; } }
       if (!code) return json(res, 500, { error: 'No se pudo generar el código. Inténtalo de nuevo.' });
       const r = db.prepare("INSERT INTO qr_codes (user_id, kind, name, folder, code, destination, design, created_at, updated_at) VALUES (?, 'dynamic', ?, ?, ?, ?, ?, ?, ?)").run(u.id, name, folder, code, dest, design, now, now);
       const row = db.prepare('SELECT *, 0 AS scans FROM qr_codes WHERE id = ?').get(Number(r.lastInsertRowid));
@@ -659,6 +766,19 @@ async function api(req, res, pathname, url) {
     if (pathname === '/api/admin/summary' && method === 'GET') return json(res, 200, ADM.summary(db));
     if (pathname === '/api/admin/users' && method === 'GET') return json(res, 200, { users: ADM.listUsers(db, url.searchParams.get('q') || '') });
     if (pathname === '/api/admin/payments' && method === 'GET') return json(res, 200, await ADM.recentPayments(db, stripe));
+    if (pathname === '/api/admin/links' && method === 'GET') return json(res, 200, { links: LK.adminList(db, url.searchParams.get('q') || '').map((r) => ({ id: r.id, code: r.code, shortUrl: baseUrl(req) + '/r/' + r.code, destination: r.destination, custom: !!r.custom, disabled: !!r.disabled, reason: r.disabled_reason || '', owner: r.email || '(sin cuenta)', clicks: r.clicks, createdAt: r.created_at })) });
+    const mL = /^\/api\/admin\/links\/(\d+)$/.exec(pathname);
+    if (mL) {
+      const lrow = db.prepare('SELECT * FROM links WHERE id = ?').get(Number(mL[1]));
+      if (!lrow) return json(res, 404, { error: 'No encontramos ese enlace.' });
+      if (method === 'POST') {
+        const b = await readJson(req, 4096);
+        const dis = b.disabled ? 1 : 0;
+        db.prepare('UPDATE links SET disabled = ?, disabled_reason = ?, updated_at = ? WHERE id = ?').run(dis, dis ? cleanText(b.reason, 200) || 'Desactivado por el administrador' : null, Date.now(), lrow.id);
+        return json(res, 200, { ok: true, disabled: !!dis });
+      }
+      if (method === 'DELETE') { db.prepare('DELETE FROM links WHERE id = ?').run(lrow.id); return json(res, 200, { ok: true }); }
+    }
 
     const mU = /^\/api\/admin\/users\/(\d+)(\/pro)?$/.exec(pathname);
     if (mU) {
@@ -731,9 +851,11 @@ function redirectPage(title, msg) {
 }
 
 function handleShortLink(req, res, code) {
-  if (!/^[a-z0-9]{4,32}$/.test(code)) return serveFile(res, '404.html', 404);
-  const row = db.prepare(`SELECT q.*, u.manual_pro, u.sub_status, u.sub_period_end FROM qr_codes q JOIN users u ON u.id = q.user_id WHERE q.code = ? AND q.kind = 'dynamic'`).get(code);
-  if (!row) return send(res, 404, redirectPage('Código no encontrado', 'Este código QR dinámico no existe o fue eliminado.'), TYPES['.html'], { 'Cache-Control': 'no-store' });
+  if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(code)) return serveFile(res, '404.html', 404);
+  const row = /^[a-z0-9]{4,32}$/.test(code)
+    ? db.prepare(`SELECT q.*, u.manual_pro, u.sub_status, u.sub_period_end FROM qr_codes q JOIN users u ON u.id = q.user_id WHERE q.code = ? AND q.kind = 'dynamic'`).get(code)
+    : null;
+  if (!row) return handleShortenedLink(req, res, code);
   if (row.paused || !A.isPro(row)) {
     return send(res, 410, redirectPage('Código QR pausado', 'Este código QR dinámico está pausado por su propietario.'), TYPES['.html'], { 'Cache-Control': 'no-store' });
   }
@@ -753,6 +875,27 @@ function handleShortLink(req, res, code) {
     });
   }
   res.writeHead(302, { Location: dest, 'Cache-Control': 'no-store, private', 'X-Robots-Tag': 'noindex' });
+  res.end();
+}
+
+// Enlaces del acortador (/r/<código o nombre personalizado>). 302 para poder editar el destino; nunca se indexan.
+function handleShortenedLink(req, res, code) {
+  const nf = () => send(res, 404, redirectPage('Enlace no encontrado', 'Este enlace no existe o fue eliminado.'), TYPES['.html'], { 'Cache-Control': 'no-store' });
+  const lk = db.prepare('SELECT * FROM links WHERE code = ?').get(code);
+  if (!lk) return nf();
+  const warn = () => send(res, 410, redirectPage('Enlace desactivado', 'Este enlace fue desactivado por posible abuso o por incumplir las reglas del servicio. No continúes hacia el destino. Si crees que es un error, escríbenos desde esimgo.mx.'), TYPES['.html'], { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+  if (lk.disabled) return warn();
+  const v = LK.validateDestination(lk.destination, ownLinkHosts(req));
+  if (!v.ok) return warn();
+  const ua = String(req.headers['user-agent'] || '');
+  const parsed = AN.parseUA(ua);
+  if (req.method === 'GET' && !parsed.bot) {
+    try {
+      const day = AN.dayKey();
+      LK.recordClick(db, lk.id, { day, country: LK.countryFromHeaders(req.headers), device: parsed.device, os: parsed.os, referrer: LK.referrerHost(req.headers), visitorHash: AN.visitorHash(SECRET, A.clientIp(req), ua, day) });
+    } catch { /* el enlace pudo borrarse */ }
+  }
+  res.writeHead(302, { Location: v.url, 'Cache-Control': 'no-store, private', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
   res.end();
 }
 
@@ -842,7 +985,7 @@ async function handler(req, res) {
   }
   if (pathname === '/sitemap.xml') {
     const base = baseUrl(req);
-    const urls = [['/', '1.0'], ...SEO.LANDINGS.map((l) => [l.path, '0.8']), ['/precios', '0.8'], ['/terminos', '0.3'], ['/privacidad', '0.3']];
+    const urls = [['/', '1.0'], ...SEO.LANDINGS.map((l) => [l.path, '0.8']), ['/acortador', '0.8'], ['/precios', '0.8'], ['/terminos', '0.3'], ['/privacidad', '0.3']];
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(([p, pr]) => `  <url>\n    <loc>${base}${p}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>${pr}</priority>\n  </url>`).join('\n') + '\n</urlset>\n';
     return send(res, 200, xml, 'application/xml; charset=utf-8');
   }
