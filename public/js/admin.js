@@ -125,14 +125,50 @@
     }
   }
 
+  async function loadLinks() {
+    const q = $('#link-search').value.trim();
+    const r = await C.api('GET', '/api/admin/links' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    if (!r.ok) return;
+    const body = $('#links-body');
+    body.replaceChildren();
+    const items = r.data.links || [];
+    $('#links-empty').hidden = items.length > 0;
+    for (const l of items) {
+      const toggle = el('button', { type: 'button', class: 'btn sm' + (l.disabled ? '' : ' danger'), text: l.disabled ? 'Reactivar' : 'Desactivar' });
+      toggle.addEventListener('click', async () => {
+        let reason = '';
+        if (!l.disabled) { reason = prompt('Motivo (opcional, solo lo ves tú):', 'Posible phishing o abuso') ; if (reason === null) return; }
+        const rr = await C.api('POST', '/api/admin/links/' + l.id, { disabled: !l.disabled, reason });
+        if (!rr.ok) { C.showNotice($('#page-msg'), rr.data.error || 'No se pudo cambiar.'); return; }
+        loadLinks();
+      });
+      const del = el('button', { type: 'button', class: 'btn sm ghost', text: 'Borrar' });
+      del.addEventListener('click', async () => {
+        if (!confirm('¿Borrar el enlace ' + l.code + '? No se puede deshacer.')) return;
+        const rr = await C.api('DELETE', '/api/admin/links/' + l.id);
+        if (rr.ok) loadLinks();
+      });
+      body.append(el('tr', {},
+        el('td', {}, el('a', { href: l.shortUrl, target: '_blank', rel: 'noopener', text: '/r/' + l.code })),
+        el('td', { text: l.destination.slice(0, 70) + (l.destination.length > 70 ? '…' : ''), title: l.destination }),
+        el('td', { text: l.owner }),
+        el('td', { text: String(l.clicks) }),
+        el('td', { text: fmtDay(l.createdAt) }),
+        el('td', {}, l.disabled ? pill('Desactivado', 'warn') : pill('Activo', 'on')),
+        el('td', {}, toggle, ' ', del)));
+    }
+  }
+  let tl = null;
+  $('#link-search').addEventListener('input', () => { clearTimeout(tl); tl = setTimeout(loadLinks, 250); });
+
   let t = null;
   $('#user-search').addEventListener('input', () => { clearTimeout(t); t = setTimeout(loadUsers, 250); });
-  $('#refresh').addEventListener('click', () => { loadSummary(); loadUsers(); loadPayments(); });
+  $('#refresh').addEventListener('click', () => { loadSummary(); loadUsers(); loadPayments(); loadLinks(); });
 
   (async () => {
     const user = await C.me();
     if (!user) { location.href = '/login?next=/admin'; return; }
     $('#who').textContent = 'Sesión: ' + user.email;
-    loadSummary(); loadUsers(); loadPayments();
+    loadSummary(); loadUsers(); loadPayments(); loadLinks();
   })();
 })();

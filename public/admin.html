@@ -65,6 +65,20 @@
     <p class="hint" id="users-empty" hidden>No hay usuarios que coincidan.</p>
   </section>
 
+  <section class="panel admin-section" aria-label="Enlaces cortos">
+    <div class="admin-section-head">
+      <h2>Enlaces cortos</h2>
+      <input type="search" id="link-search" placeholder="Buscar código, destino o correo" aria-label="Buscar enlaces">
+    </div>
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead><tr><th>Enlace</th><th>Destino</th><th>Dueño</th><th>Clics</th><th>Creado</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody id="links-body"></tbody>
+      </table>
+    </div>
+    <p class="hint" id="links-empty" hidden>No hay enlaces que coincidan.</p>
+  </section>
+
   <section class="panel admin-section" aria-label="Pagos recientes">
     <div class="admin-section-head">
       <h2>Pagos recientes</h2>

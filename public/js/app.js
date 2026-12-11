@@ -365,6 +365,10 @@
     location.href = '/panel?guardar=1';
   });
 
+  // Desde el acortador: /?texto=<link corto> deja el link cargado en la pestaña URL.
+  const preText = new URLSearchParams(location.search).get('texto');
+  if (preText && current === 'url' && /^https?:\/\//i.test(preText)) store.url = { text: preText.slice(0, 1500) };
+
   $('#year').textContent = String(new Date().getFullYear());
   renderFields();
   render();
