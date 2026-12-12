@@ -365,3 +365,27 @@ test('la migración agrega columnas de ubicación a una base anterior sin perder
   for (const c of ['ip', 'city', 'region', 'cc']) assert.ok(cols.includes(c), c);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM site_visits').get().c, 1);
 });
+
+test('diagnóstico de avisos de visitas: motivos de descarte y resultado del último aviso, solo para el admin', async () => {
+  const admin = await user('jefa-push@example.com');
+  await admin.req('POST', '/api/admin/push/subscribe', { subscription: fakeSub(21) });
+  sent.length = 0;
+  const a = await anon();
+  const d0 = (await admin.req('GET', '/api/admin/push')).data.visitDiag;
+  await beacon(a, { path: '/' }, { 'user-agent': 'curl/8.0', 'x-real-ip': '203.0.113.201' });
+  await beacon(a, { path: '/no-existe-xyz' }, { 'x-real-ip': '203.0.113.202' });
+  await admin.req('GET', '/api/admin/push', undefined, { headers: { 'x-real-ip': '198.51.100.201' } });
+  await beacon(a, { path: '/' }, { 'x-real-ip': '198.51.100.201' });
+  await beacon(a, { path: '/qr-wifi', vid: 'ab'.repeat(16) }, { 'x-real-ip': '203.0.113.203' });
+  await app.notifier.flushVisits();
+  const d = (await admin.req('GET', '/api/admin/push')).data.visitDiag;
+  assert.equal(d.beacons - d0.beacons, 4);
+  assert.ok(d.skips['parece un bot (no cuenta)'] >= 1);
+  assert.ok(d.skips['ruta no válida'] >= 1);
+  assert.ok(d.skips['visita desde tu propia red (IP del administrador)'] >= 1);
+  assert.equal(d.counted - d0.counted, 1);
+  if (d.lastAlert) assert.equal(d.lastAlert.sent, 1); // el envío falso acepta
+  assert.equal((await a.req('GET', '/api/admin/push')).status, 401);
+  await admin.req('POST', '/api/admin/push/unsubscribe', { endpoint: fakeSub(21).endpoint });
+  clearTimeout(app.notifier.state.timer);
+});

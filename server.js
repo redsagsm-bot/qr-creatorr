@@ -540,20 +540,22 @@ function sameOrigin(req) {
 // User-Agent, idioma, ruta y sesión de administrador. Siempre responde 204 para no dar pistas.
 async function visitApi(req, res) {
   const done = () => { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); };
+  const skip = (why) => { NOTIF.noteSkip(why); return done(); };
   if (!/^application\/json/i.test(String(req.headers['content-type'] || '')) || !sameOrigin(req)) return done();
+  NOTIF.noteBeacon();
   const ip = A.clientIp(req);
-  if (!visitIpLimiter.check('v:' + ip)) return done();
+  if (!visitIpLimiter.check('v:' + ip)) return skip('demasiadas visitas desde la misma IP');
   visitIpLimiter.hit('v:' + ip);
   let b; try { b = await readJson(req, 2048); } catch { return done(); }
   const ua = String(req.headers['user-agent'] || '');
-  if (PUSH.isBotUa(ua) || !req.headers['accept-language']) return done();
+  if (PUSH.isBotUa(ua) || !req.headers['accept-language']) return skip('parece un bot (no cuenta)');
   let p = String(b.path || '');
   if (p.length > 1) p = p.replace(/\/+$/, '');
-  if (!/^\/[A-Za-z0-9\-_/.]{0,99}$/.test(p) || PUSH.NOISE_PATH.test(p) || !KNOWN_PUBLIC_PATHS().has(p)) return done();
+  if (!/^\/[A-Za-z0-9\-_/.]{0,99}$/.test(p) || PUSH.NOISE_PATH.test(p) || !KNOWN_PUBLIC_PATHS().has(p)) return skip('ruta no válida');
   const user = A.sessionUser(db, req);
-  if (user && ADM.isAdmin(user)) return done();
+  if (user && ADM.isAdmin(user)) return skip('visita tuya (sesión de administrador)');
   const ipH = FREE.ipHash(SECRET, ip);
-  if (NOTIF.isAdminIp(ipH)) return done();
+  if (NOTIF.isAdminIp(ipH)) return skip('visita desde tu propia red (IP del administrador)');
   let ref = ''; try { ref = String(b.ref || '').toLowerCase().replace(/^www\./, '').slice(0, 80); if (!/^[a-z0-9.-]*$/.test(ref)) ref = ''; } catch { ref = ''; }
   if (ref && ref.endsWith('qr-generador.com')) ref = '';
   // IP real detrás del proxy de Railway (X-Real-IP / X-Forwarded-For) y ubicación aproximada con la base local.
@@ -897,7 +899,7 @@ async function api(req, res, pathname, url) {
 
     NOTIF.noteAdminIp(FREE.ipHash(SECRET, A.clientIp(req)));
     if (pathname === '/api/admin/push' && method === 'GET') {
-      return json(res, 200, { supported: NOTIF.available(), publicKey: NOTIF.publicKey, devices: NOTIF.countSubscriptions(), deviceList: NOTIF.deviceList(), settings: NOTIF.settings(), stats: NOTIF.visitStats() });
+      return json(res, 200, { supported: NOTIF.available(), publicKey: NOTIF.publicKey, devices: NOTIF.countSubscriptions(), deviceList: NOTIF.deviceList(), settings: NOTIF.settings(), stats: NOTIF.visitStats(), visitDiag: NOTIF.visitDiag() });
     }
     if (pathname === '/api/admin/visits' && method === 'GET') return json(res, 200, { stats: NOTIF.visitStats(), visits: NOTIF.recentVisits(100) });
     if (pathname === '/api/admin/push/subscribe' && method === 'POST') {
