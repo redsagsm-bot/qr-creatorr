@@ -23,6 +23,29 @@
     }
   } catch (e) { on = false; }
   window.QR_APP_MODE = on;
+  // Aviso de visita (una vez por pestaña): lo manda JavaScript, así que casi ningún bot cuenta. El servidor además
+  // filtra bots por User-Agent y descarta al administrador. Solo guarda un id anónimo en localStorage.
+  try {
+    var vp = location.pathname;
+    if (!/^\/(admin|api|r)(\/|$)/.test(vp) && !sessionStorage.getItem('qr_visit_sent')) {
+      sessionStorage.setItem('qr_visit_sent', '1');
+      var vid = null;
+      try { vid = localStorage.getItem('qr_vid'); } catch (e) { vid = null; }
+      if (!/^[a-f0-9]{32}$/.test(vid || '')) {
+        var ab = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(ab);
+        vid = Array.prototype.map.call(ab, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+        try { localStorage.setItem('qr_vid', vid); } catch (e) { /* sin almacenamiento */ }
+      }
+      var ref = '';
+      try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) { ref = ''; }
+      var sendVisit = function () {
+        setTimeout(function () {
+          fetch('/api/visit', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: vp, vid: vid, app: on ? 1 : 0, ref: ref }) }).catch(function () {});
+        }, 1500);
+      };
+      if (document.readyState === 'complete') sendVisit(); else window.addEventListener('load', sendVisit);
+    }
+  } catch (e) { /* sin aviso de visita */ }
   if (!on) return;
   document.documentElement.classList.add('app-mode');
   if (/^\/precios(\/|$)/.test(location.pathname)) { location.replace('/'); return; }
