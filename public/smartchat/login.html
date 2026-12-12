@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Chat</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0a0a2e">
+<link rel="manifest" href="/smartchat/manifest.webmanifest">
+<link rel="icon" href="/img/sc-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/img/sc-192.png">
+<link rel="stylesheet" href="/smartchat/app.css?v=1">
+</head>
+<body class="sc-login-page">
+<main class="sc-login">
+  <img src="/img/sc-192.png" alt="Smart Chat" width="120" height="120">
+  <h1>Smart Chat</h1>
+  <p class="sc-muted">Inicia sesión para ver tus mensajes y visitas.</p>
+  <form id="login-form" novalidate>
+    <label>Correo<input type="email" id="email" autocomplete="username" required></label>
+    <label>Contraseña<input type="password" id="password" autocomplete="current-password" required></label>
+    <p class="sc-error" id="msg" role="alert" hidden></p>
+    <button type="submit" class="sc-btn" id="go">Entrar</button>
+  </form>
+  <p class="sc-muted" id="denied" hidden>Esta cuenta no tiene acceso a Smart Chat. <button type="button" class="sc-link" id="logout">Cerrar sesión</button></p>
+</main>
+<script src="/smartchat/login.js?v=1" defer></script>
+</body>
+</html>

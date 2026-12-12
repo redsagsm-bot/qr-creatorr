@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Chat</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0a0a2e">
+<link rel="manifest" href="/smartchat/manifest.webmanifest">
+<link rel="icon" href="/img/sc-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/img/sc-192.png">
+<link rel="stylesheet" href="/smartchat/app.css?v=1">
+</head>
+<body>
+<header class="sc-top">
+  <img src="/img/sc-192.png" alt="" width="30" height="30">
+  <strong>Smart Chat</strong>
+  <span class="sc-online" id="who" title="Sesión"></span>
+</header>
+
+<main>
+  <section id="view-chat" class="sc-view" aria-label="Mensajes">
+    <p class="sc-empty" id="chat-empty" hidden>Todavía no hay conversaciones. Cuando alguien te escriba desde la página, aparecerá aquí.</p>
+    <div id="conv-list" class="sc-list"></div>
+  </section>
+
+  <section id="view-visits" class="sc-view" aria-label="Visitas" hidden>
+    <div class="sc-stats">
+      <div><b id="st-day">—</b><span>últimas 24 h</span></div>
+      <div><b id="st-week">—</b><span>últimos 7 días</span></div>
+    </div>
+    <p class="sc-empty" id="visits-empty" hidden>Aún no hay visitas registradas.</p>
+    <ul id="visit-list" class="sc-list sc-visits"></ul>
+  </section>
+
+  <section id="view-alerts" class="sc-view" aria-label="Avisos" hidden>
+    <div class="sc-card">
+      <h2>Avisos en este celular</h2>
+      <p class="sc-muted" id="push-status">Comprobando…</p>
+      <div class="sc-actions">
+        <button type="button" class="sc-btn" id="push-enable">Activar avisos</button>
+        <button type="button" class="sc-btn ghost" id="push-test" hidden>Enviar notificación de prueba</button>
+        <button type="button" class="sc-btn ghost" id="push-disable" hidden>Desactivar en este celular</button>
+      </div>
+      <p class="sc-result" id="push-result" role="status" hidden></p>
+    </div>
+    <div class="sc-card">
+      <h2>Qué quieres que te avise</h2>
+      <label class="sc-check"><input type="checkbox" id="push-chat" checked> Mensajes nuevos del chat</label>
+      <label class="sc-check"><input type="checkbox" id="push-visits" checked> Visitas nuevas a la página</label>
+      <p class="sc-muted">Visitas: máximo un aviso cada 2 minutos (se agrupan) y uno por visitante cada 30 minutos.</p>
+    </div>
+    <div class="sc-card">
+      <h2>Diagnóstico</h2>
+      <ul class="sc-diag" id="diag"></ul>
+    </div>
+  </section>
+</main>
+
+<section id="thread" class="sc-thread" hidden aria-label="Conversación">
+  <header class="sc-thread-top">
+    <button type="button" class="sc-icon" id="back" aria-label="Volver">‹</button>
+    <div class="sc-thread-title"><strong id="t-name"></strong><small id="t-sub"></small></div>
+    <button type="button" class="sc-icon" id="t-more" aria-label="Más opciones" aria-expanded="false">⋮</button>
+  </header>
+  <div class="sc-menu" id="t-menu" hidden>
+    <p id="t-info"></p>
+    <a id="t-mail" hidden>Escribir por correo</a>
+    <button type="button" class="sc-link" id="t-close">Cerrar conversación</button>
+    <button type="button" class="sc-link danger" id="t-del">Eliminar conversación</button>
+  </div>
+  <div class="sc-msgs" id="t-msgs" role="log" aria-live="polite"></div>
+  <form class="sc-reply" id="t-form">
+    <textarea id="t-text" rows="1" maxlength="4000" placeholder="Escribe tu respuesta…" aria-label="Respuesta"></textarea>
+    <button type="submit" class="sc-btn" id="t-send">Enviar</button>
+  </form>
+</section>
+
+<nav class="sc-tabs" aria-label="Secciones">
+  <button type="button" data-tab="chat" class="is-active">Mensajes<span class="sc-badge" id="b-chat" hidden></span></button>
+  <button type="button" data-tab="visits">Visitas</button>
+  <button type="button" data-tab="alerts">Avisos</button>
+</nav>
+<script src="/smartchat/app.js?v=1" defer></script>
+</body>
+</html>
