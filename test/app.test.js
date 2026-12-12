@@ -232,10 +232,10 @@ test('AdSense: la etiqueta sale de index.html a /js/ads.js, que no la carga en m
   const js = pub('js/ads.js');
   assert.match(js, /if \(appMode\)/);
   assert.match(js, /window\.QR_APP_MODE \|\| document\.documentElement\.classList\.contains\('app-mode'\)/);
-  assert.match(js, /adsbygoogle\.js\?client=ca-pub-9999537323613489/);
+  assert.match(js, /adsbygoogle\.js\?client=ca-pub-2396343201941892/);
   assert.equal((await fetch(base + '/js/ads.js')).status, 200);
   for (const p of [...SEO.PAGES.map((x) => x.path), '/acortador', '/precios', '/login', '/registro', '/terminos', '/privacidad']) {
-    assert.match(await (await fetch(base + p)).text(), /<meta name="google-adsense-account" content="ca-pub-9999537323613489">/, p);
+    assert.match(await (await fetch(base + p)).text(), /<meta name="google-adsense-account" content="ca-pub-2396343201941892">/, p);
   }
   assert.match(pub('css/styles.css'), /html\.app-mode ins\.adsbygoogle/);
 });

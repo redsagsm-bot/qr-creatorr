@@ -89,5 +89,5 @@ test('CSP permite Google AdSense (scripts, marcos y conexiones) sin scripts en l
   const a = await fetch(base + '/ads.txt');
   assert.equal(a.status, 200);
   assert.match(a.headers.get('content-type'), /text\/plain/);
-  assert.equal((await a.text()).trim(), 'google.com, pub-9999537323613489, DIRECT, f08c47fec0942fa0');
+  assert.equal((await a.text()).trim(), 'google.com, pub-2396343201941892, DIRECT, f08c47fec0942fa0');
 });
