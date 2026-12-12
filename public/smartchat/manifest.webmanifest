@@ -1,0 +1,21 @@
+{
+  "id": "/smartchat/",
+  "name": "Smart Chat",
+  "short_name": "Smart Chat",
+  "description": "Responde mensajes, mira visitas en vivo y recibe avisos en tu celular.",
+  "lang": "es-MX",
+  "dir": "ltr",
+  "start_url": "/smartchat/",
+  "scope": "/smartchat/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0a2e",
+  "theme_color": "#0a0a2e",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/img/sc-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/sc-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/sc-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/img/sc-mono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "monochrome" }
+  ]
+}
