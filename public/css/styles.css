@@ -349,3 +349,5 @@ html.app-mode .qc-bubble,html.app-mode .qc-panel{display:none!important}
 .chat-tools{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
 .nav-badge{background:#e5484d;color:#fff;border-radius:10px;padding:0 .4rem;font-size:.7rem;margin-left:.25rem}
 @media (max-width:720px){.chat-admin{grid-template-columns:1fr}}
+
+.push-row{margin-top:.8rem;gap:1.2rem}

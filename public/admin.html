@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="DX_Ks2KCBn0yDeANL4KUP21V_7mAkaKlkVgqYsp3ap0" />
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="manifest" href="/admin.webmanifest">
 <script src="/js/appmode.js"></script>
 <title>Administración | Generador QR</title>
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0b5fff">
+<meta name="theme-color" content="#111827">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/admin-192.png">
 <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body>
@@ -46,6 +47,25 @@
     <div class="admin-card"><span>MRR estimado</span><b id="c-mrr">—</b><small>MXN / mes</small></div>
     <div class="admin-card"><span>Códigos QR</span><b id="c-qr">—</b><small id="c-qr-split"></small></div>
     <div class="admin-card"><span>Escaneos de QR dinámicos</span><b id="c-scans">—</b></div>
+  </section>
+
+  <section class="panel admin-section" id="avisos" aria-label="Avisos al celular">
+    <div class="admin-section-head">
+      <h2>Avisos al celular</h2>
+      <span class="hint" id="push-status">Comprobando…</span>
+    </div>
+    <p class="hint">Recibe una notificación en este dispositivo cuando entre una visita nueva o llegue un mensaje del chat, aunque la página esté cerrada.</p>
+    <div class="chat-tools">
+      <button type="button" class="btn" id="push-enable">Activar notificaciones en este dispositivo</button>
+      <button type="button" class="btn ghost" id="push-test" hidden>Enviar notificación de prueba</button>
+      <button type="button" class="btn ghost" id="push-disable" hidden>Desactivar en este dispositivo</button>
+    </div>
+    <div class="chat-tools push-row">
+      <label><input type="checkbox" id="push-visits" checked> Avisar de visitas nuevas</label>
+      <label><input type="checkbox" id="push-chat" checked> Avisar de mensajes del chat</label>
+    </div>
+    <p class="hint" id="push-stats"></p>
+    <p class="notice err" id="push-msg" role="alert" hidden></p>
   </section>
 
   <section class="panel admin-section" id="mensajes" aria-label="Mensajes del chat">
@@ -148,5 +168,6 @@
 <script src="/js/common.js" defer></script>
 <script src="/js/admin.js" defer></script>
 <script src="/js/admin-chat.js" defer></script>
+<script src="/js/admin-push.js" defer></script>
 </body>
 </html>

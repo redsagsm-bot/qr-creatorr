@@ -157,10 +157,19 @@
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadListSoon(); });
 
+  // Abrir una conversación desde una notificación push: /admin#chat=ID
+  function openFromHash(hash) {
+    const m = /chat=(\d+)/.exec(hash || '');
+    if (m) { openConv(Number(m[1])); $('#mensajes').scrollIntoView(); }
+  }
+  window.addEventListener('hashchange', () => openFromHash(location.hash));
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'open') openFromHash(e.data.hash); });
+
   (async () => {
     const user = await C.me();
     if (!user) return;
     setupNotifyButton();
     loadList();
+    openFromHash(location.hash);
   })();
 })();
