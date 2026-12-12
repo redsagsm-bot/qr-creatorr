@@ -142,7 +142,7 @@ test('notificaciones de visitas: una por visitante cada 30 min, tope global de 1
   await n.flushVisits();
   assert.equal(out.length, 1);
   assert.equal(out[0].title, 'Nueva visita');
-  assert.equal(out[0].body, '/qr-wifi · México · Android');
+  assert.equal(out[0].body, 'Visita desde 🇲🇽 México · /qr-wifi · Directo · Android');
   // mismo visitante: se ignora; otro IP con mismo vid: también
   t += 60e3;
   assert.equal(n.notifyVisit(v('/'), ['v:1', 'i:5']), false);
@@ -156,7 +156,7 @@ test('notificaciones de visitas: una por visitante cada 30 min, tope global de 1
   await n.flushVisits();
   assert.equal(out.length, 2);
   assert.equal(out[1].title, '3 visitas nuevas');
-  assert.match(out[1].body, /^Última: \/precios · México · app$/);
+  assert.match(out[1].body, /^Última: Visita desde 🇲🇽 México · \/precios · Directo · app$/);
   clearTimeout(n.state.timer);
   // 30 min después el mismo visitante vuelve a contar
   t += 31 * 60e3;
@@ -187,7 +187,7 @@ test('mensaje del chat de un visitante dispara una notificación con enlace a la
   await new Promise((r) => setTimeout(r, 50));
   const n = sent.find((x) => x.payload.kind === 'chat');
   assert.ok(n);
-  assert.equal(n.payload.body, 'Luis: Quiero un QR de WiFi');
+  assert.equal(n.payload.body, 'Luis: Quiero un QR de WiFi\nIP 127.0.0.1'); // en local la IP es la del propio equipo
   const id = app.db.prepare('SELECT id FROM chat_conversations WHERE visitor_id = ?').get(V).id;
   assert.equal(n.payload.url, '/smartchat/#chat=' + id);
   await admin.req('DELETE', '/api/admin/chat/' + id);
@@ -289,4 +289,79 @@ test('API de visitas del admin y diagnóstico de dispositivos', async () => {
   assert.equal(p.data.deviceList[0].host, 'push.example.test');
   assert.ok(!JSON.stringify(p.data.deviceList).includes('abcdef0123'));
   await admin.req('POST', '/api/admin/push/unsubscribe', { endpoint: fakeSub(8).endpoint });
+});
+
+test('ubicación aproximada e IP: base local geoip-lite, textos en español y origen del tráfico', () => {
+  const GEO = require('../lib/geo');
+  const PUSH = require('../lib/push');
+  assert.equal(GEO.available(), true, 'geoip-lite instalado');
+  const mty = GEO.lookup('2806:103e::1');
+  assert.equal(mty.country, 'MX');
+  assert.equal(GEO.flagEmoji('MX'), '🇲🇽');
+  assert.equal(GEO.normalizeIp('::ffff:8.8.8.8'), '8.8.8.8');
+  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.5', '::1', '100.64.0.1', '']) assert.equal(GEO.lookup(ip), null, ip);
+  assert.equal(GEO.placeText({ city: 'Monterrey', region: 'NLE', country: 'MX' }), 'Monterrey, NL, México');
+  assert.equal(GEO.placeText({ city: 'San Luis Potosí City', region: 'SLP', country: 'MX' }), 'San Luis Potosí, SLP, México');
+  assert.equal(GEO.placeText({ city: 'Mexico City', region: 'CMX', country: 'MX' }), 'Ciudad de México, CDMX, México');
+  assert.equal(GEO.placeText({ city: '', region: '', country: 'US' }), 'Estados Unidos');
+  assert.equal(PUSH.sourceName(''), 'Directo');
+  assert.equal(PUSH.sourceName('www.google.com.mx'), 'Google');
+  assert.equal(PUSH.sourceName('l.facebook.com'), 'Facebook');
+  assert.equal(PUSH.sourceName('m.instagram.com'), 'Instagram');
+  assert.equal(PUSH.sourceName('ejemplo.org'), 'ejemplo.org');
+  assert.equal(PUSH.visitBody({ path: '/qr-wifi', cc: 'MX', region: 'NLE', city: 'Monterrey', ip: '1.2.3.4', referrer: 'google.com', os: 'Android' }),
+    'Visita desde 🇲🇽 Monterrey, NL, México · IP 1.2.3.4 · /qr-wifi · Google · Android');
+  assert.equal(PUSH.originText({ cc: 'CO', region: 'ANT', city: 'Medellín', ip: '190.0.0.1' }), '🇨🇴 Medellín, ANT · IP 190.0.0.1');
+});
+
+test('la baliza guarda IP real (proxy) y ubicación; la API de visitas del admin las devuelve; el chat guarda su origen', async () => {
+  const a = await anon();
+  const before = visitCount();
+  assert.equal((await beacon(a, { path: '/qr-wifi', vid: 'c3'.repeat(16), ref: 'www.google.com' }, { 'x-real-ip': '2806:103e::1' })).status, 204);
+  assert.equal(visitCount(), before + 1);
+  const row = app.db.prepare('SELECT * FROM site_visits ORDER BY id DESC LIMIT 1').get();
+  assert.equal(row.ip, '2806:103e::1');
+  assert.equal(row.cc, 'MX');
+  assert.equal(row.city, 'Aguascalientes');
+  const admin = await user('jefa-push@example.com');
+  const r = await admin.req('GET', '/api/admin/visits');
+  const v = r.data.visits[0];
+  assert.equal(v.ip, '2806:103e::1');
+  assert.equal(v.place, 'Aguascalientes, Ags., México');
+  assert.equal(v.flag, '🇲🇽');
+  assert.equal(v.source, 'Google');
+  // sin sesión de admin no se ven IP ni ubicación
+  assert.equal((await a.req('GET', '/api/admin/visits')).status, 401);
+  // la IP del administrador sigue sin contar
+  await admin.req('GET', '/api/admin/visits', undefined, { headers: { 'x-real-ip': '198.51.100.99' } });
+  assert.equal((await beacon(a, { path: '/' }, { 'x-real-ip': '198.51.100.99' })).status, 204);
+  assert.equal(visitCount(), before + 1);
+  // chat: origen de la conversación visible en el detalle para el admin y en la notificación
+  await admin.req('POST', '/api/admin/push/subscribe', { subscription: fakeSub(11) });
+  sent.length = 0;
+  const V = 'd4'.repeat(16);
+  assert.equal((await a.req('POST', '/api/chat/message', { visitor: V, text: 'Hola', name: 'Rosa' }, { headers: { 'x-real-ip': '190.0.0.1' } })).status, 201);
+  await new Promise((res) => setTimeout(res, 80));
+  const n = sent.find((x) => x.payload.kind === 'chat');
+  assert.ok(n);
+  assert.equal(n.payload.body, 'Rosa: Hola\n🇨🇴 Medellín, ANT · IP 190.0.0.1');
+  const id = app.db.prepare('SELECT id FROM chat_conversations WHERE visitor_id = ?').get(V).id;
+  const d = await admin.req('GET', '/api/admin/chat/' + id);
+  assert.equal(d.data.conversation.origin.ip, '190.0.0.1');
+  assert.equal(d.data.conversation.origin.place, 'Medellín, ANT, Colombia');
+  await admin.req('DELETE', '/api/admin/chat/' + id);
+  await admin.req('POST', '/api/admin/push/unsubscribe', { endpoint: fakeSub(11).endpoint });
+});
+
+test('la migración agrega columnas de ubicación a una base anterior sin perder visitas', () => {
+  const { openDb } = require('../lib/db');
+  const PUSH = require('../lib/push');
+  const db = openDb(tmpDir());
+  db.exec('CREATE TABLE site_visits (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, path TEXT NOT NULL, country TEXT, os TEXT, app INTEGER NOT NULL DEFAULT 0, referrer TEXT)');
+  db.prepare('INSERT INTO site_visits (ts, path) VALUES (?, ?)').run(Date.now(), '/');
+  PUSH.migrate(db);
+  PUSH.migrate(db); // idempotente
+  const cols = db.prepare('PRAGMA table_info(site_visits)').all().map((c) => c.name);
+  for (const c of ['ip', 'city', 'region', 'cc']) assert.ok(cols.includes(c), c);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM site_visits').get().c, 1);
 });

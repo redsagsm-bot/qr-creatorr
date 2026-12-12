@@ -22,6 +22,7 @@ const SEO = require('./lib/seo');
 const LK = require('./lib/links');
 const CHAT = require('./lib/chat');
 const PUSH = require('./lib/push');
+const GEO = require('./lib/geo');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -504,7 +505,9 @@ async function chatApi(req, res, pathname, url, method) {
     if (!existing) chatNewLimiter.hit('cn:' + ip);
     chatIpLimiter.hit('ci:' + ip); chatMsgLimiter.hit('cv:' + b.visitor);
     const msg = CHAT.addMessage(db, conv, 'visitor', text);
-    NOTIF.notifyChat(conv, text).catch(() => {});
+    NOTIF.noteChatOrigin(conv.id, GEO.normalizeIp(ip));
+    const fresh = CHAT.getForAdmin(db, conv.id) || conv;
+    NOTIF.notifyChat(Object.assign({}, conv, { origin: NOTIF.chatOrigin(fresh) }), text).catch(() => {});
     return json(res, 201, { message: msg, adminOnline: chatOnline() });
   }
   if (pathname === '/api/chat/profile' && method === 'POST') {
@@ -553,7 +556,11 @@ async function visitApi(req, res) {
   if (NOTIF.isAdminIp(ipH)) return done();
   let ref = ''; try { ref = String(b.ref || '').toLowerCase().replace(/^www\./, '').slice(0, 80); if (!/^[a-z0-9.-]*$/.test(ref)) ref = ''; } catch { ref = ''; }
   if (ref && ref.endsWith('qr-generador.com')) ref = '';
-  const v = { path: p, country: PUSH.countryFromHeaders(req.headers), os: PUSH.osFromUa(ua), app: b.app ? 1 : 0, referrer: ref };
+  // IP real detrás del proxy de Railway (X-Real-IP / X-Forwarded-For) y ubicación aproximada con la base local.
+  const cip = GEO.normalizeIp(ip);
+  const geo = GEO.lookup(cip) || {};
+  const v = { path: p, country: PUSH.countryFromHeaders(req.headers), os: PUSH.osFromUa(ua), app: b.app ? 1 : 0, referrer: ref,
+    ip: GEO.isPublicIp(cip) || /^[\da-f.:]+$/i.test(cip) ? cip.slice(0, 64) : null, city: geo.city || null, region: geo.region || null, cc: geo.country || null };
   NOTIF.recordVisit(v);
   const vid = /^[a-f0-9]{32}$/.test(String(b.vid || '')) ? 'v:' + b.vid : null;
   NOTIF.notifyVisit(v, [vid, 'i:' + ipH].filter(Boolean));
@@ -929,7 +936,7 @@ async function api(req, res, pathname, url) {
       if (!mC[2] && method === 'GET') {
         const after = Number(url.searchParams.get('after')) || 0;
         if (conv.unread_admin) db.prepare('UPDATE chat_conversations SET unread_admin = 0 WHERE id = ?').run(conv.id);
-        return json(res, 200, { conversation: CHAT.adminRow(conv), messages: CHAT.messages(db, conv.id, after) });
+        return json(res, 200, { conversation: Object.assign(CHAT.adminRow(conv), { origin: NOTIF.chatOrigin(conv) }), messages: CHAT.messages(db, conv.id, after) });
       }
       if (mC[2] && method === 'POST') {
         const b = await readJson(req, 8192);
