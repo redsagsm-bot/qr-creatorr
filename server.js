@@ -890,8 +890,9 @@ async function api(req, res, pathname, url) {
 
     NOTIF.noteAdminIp(FREE.ipHash(SECRET, A.clientIp(req)));
     if (pathname === '/api/admin/push' && method === 'GET') {
-      return json(res, 200, { supported: NOTIF.available(), publicKey: NOTIF.publicKey, devices: NOTIF.countSubscriptions(), settings: NOTIF.settings(), stats: NOTIF.visitStats() });
+      return json(res, 200, { supported: NOTIF.available(), publicKey: NOTIF.publicKey, devices: NOTIF.countSubscriptions(), deviceList: NOTIF.deviceList(), settings: NOTIF.settings(), stats: NOTIF.visitStats() });
     }
+    if (pathname === '/api/admin/visits' && method === 'GET') return json(res, 200, { stats: NOTIF.visitStats(), visits: NOTIF.recentVisits(100) });
     if (pathname === '/api/admin/push/subscribe' && method === 'POST') {
       const b = await readJson(req, 4096);
       if (!NOTIF.addSubscription(b.subscription, { userId: admin.id, ua: req.headers['user-agent'] })) return json(res, 400, { error: 'Suscripción inválida.' });
@@ -1082,13 +1083,13 @@ function handleShortenedLink(req, res, code) {
 // ---------------------------------------------------------------- Servidor
 const LEGACY_HOSTS = new Set(String(process.env.LEGACY_REDIRECT_HOSTS || 'generador-qr-production.up.railway.app').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE || 'com.qrgenerador.app';
-const ADMIN_ANDROID_PACKAGE = process.env.ADMIN_ANDROID_PACKAGE || 'com.qrgenerador.admin';
+const ADMIN_ANDROID_PACKAGE = process.env.ADMIN_ANDROID_PACKAGE || 'com.smartchat.panel'; // app Smart Chat (solo APK directo)
 // Huella SHA-256 de la llave de subida (upload key) de la app Android. La de Google Play App Signing va en ASSETLINKS_SHA256.
 const ANDROID_UPLOAD_SHA256 = 'B9:C8:95:CC:99:FE:DA:D4:03:E5:BD:09:46:0F:A7:72:D0:06:AE:C3:80:12:73:2D:50:50:8B:7C:9C:B6:9C:46';
 function assetLinks() {
   const clean = (list) => list.map((f) => f.trim().toUpperCase()).filter((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f));
   const fps = clean([ANDROID_UPLOAD_SHA256, ...String(process.env.ASSETLINKS_SHA256 || '').split(',')]);
-  // App de administración (solo instalación directa del APK, firmada con la misma llave de subida).
+  // App Smart Chat (solo instalación directa del APK, firmada con la misma llave de subida).
   const adminFps = clean([ANDROID_UPLOAD_SHA256, ...String(process.env.ADMIN_ASSETLINKS_SHA256 || '').split(',')]);
   return [
     { relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: [...new Set(fps)] } },
@@ -1147,6 +1148,26 @@ async function handler(req, res) {
       send(res, 200, data, TYPES['.js'], { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
     });
   }
+  // ---- Smart Chat: app independiente del administrador (mensajes, visitas y avisos). Rutas propias, sin la marca del generador.
+  if (pathname === '/smartchat' || pathname === '/smartchat/') {
+    const u = A.sessionUser(db, req);
+    if (!u) return redirect(res, '/smartchat/login', 302);
+    if (!ADM.isAdmin(u)) return redirect(res, '/smartchat/login?e=1', 302);
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    return serveFile(res, 'smartchat/app.html');
+  }
+  if (pathname === '/smartchat/login') {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return serveFile(res, 'smartchat/login.html');
+  }
+  if (pathname === '/smartchat/app.html' || pathname === '/smartchat/login.html') return redirect(res, '/smartchat/', 301);
+  if (pathname === '/smartchat/sw.js') {
+    return fs.readFile(path.join(PUBLIC_DIR, 'smartchat', 'sw.js'), (err, data) => {
+      if (err) return send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
+      send(res, 200, data, TYPES['.js'], { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/smartchat/' });
+    });
+  }
   if (pathname === '/admin-sw.js') {
     return fs.readFile(path.join(PUBLIC_DIR, 'admin-sw.js'), (err, data) => {
       if (err) return send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
@@ -1170,7 +1191,7 @@ async function handler(req, res) {
   const mHtml = /^\/([a-z-]+)\.html$/.exec(pathname);
   if (mHtml && PAGES['/' + mHtml[1]]) return redirect(res, '/' + mHtml[1], 301);
   if (pathname === '/robots.txt') {
-    return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /panel\nDisallow: /cuenta\nDisallow: /admin\nDisallow: /r/\nDisallow: /api/\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n', 'text/plain; charset=utf-8');
+    return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /panel\nDisallow: /cuenta\nDisallow: /admin\nDisallow: /smartchat\nDisallow: /r/\nDisallow: /api/\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n', 'text/plain; charset=utf-8');
   }
   if (pathname === '/sitemap.xml') {
     const base = baseUrl(req);

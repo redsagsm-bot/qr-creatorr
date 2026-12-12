@@ -79,7 +79,7 @@ test('suscribir, probar, ajustes y limpieza de suscripciones caducadas (410)', a
   sent.length = 0;
   const t = await admin.req('POST', '/api/admin/push/test', {});
   assert.equal(t.data.sent, 2);
-  assert.equal(sent[0].payload.title, 'Prueba de QR Admin');
+  assert.equal(sent[0].payload.title, 'Prueba de Smart Chat');
   assert.ok(sent[0].opts.vapidDetails.publicKey && sent[0].opts.vapidDetails.privateKey);
   // 410 en una de ellas: se elimina
   app.notifier.setSender(async (sub) => { if (sub.endpoint === s2.endpoint) throw Object.assign(new Error('gone'), { statusCode: 410 }); });
@@ -170,7 +170,7 @@ test('notificaciones de visitas: una por visitante cada 30 min, tope global de 1
   assert.equal(await n.notifyChat({ id: 5, name: 'Ana', email: '' }, 'Hola, necesito ayuda'), true);
   assert.equal(out[0].title, 'Nuevo mensaje en el chat');
   assert.equal(out[0].body, 'Ana: Hola, necesito ayuda');
-  assert.equal(out[0].url, '/admin#chat=5');
+  assert.equal(out[0].url, '/smartchat/#chat=5');
   assert.equal(await n.notifyChat({ id: 5, name: 'Ana' }, 'otro'), false);
   assert.equal(await n.notifyChat({ id: 6, name: '', email: 'x@y.mx' }, 'otro'), true);
   t += 61e3;
@@ -189,7 +189,7 @@ test('mensaje del chat de un visitante dispara una notificación con enlace a la
   assert.ok(n);
   assert.equal(n.payload.body, 'Luis: Quiero un QR de WiFi');
   const id = app.db.prepare('SELECT id FROM chat_conversations WHERE visitor_id = ?').get(V).id;
-  assert.equal(n.payload.url, '/admin#chat=' + id);
+  assert.equal(n.payload.url, '/smartchat/#chat=' + id);
   await admin.req('DELETE', '/api/admin/chat/' + id);
   await admin.req('POST', '/api/admin/push/unsubscribe', { endpoint: fakeSub(3).endpoint });
 });
@@ -217,7 +217,7 @@ test('assetlinks incluye la app de administración; manifest y service worker de
   const j = await (await fetch(base + '/.well-known/assetlinks.json')).json();
   assert.equal(j.length, 2);
   assert.equal(j[0].target.package_name, 'com.qrgenerador.app');
-  assert.equal(j[1].target.package_name, 'com.qrgenerador.admin');
+  assert.equal(j[1].target.package_name, 'com.smartchat.panel');
   assert.equal(j[1].target.sha256_cert_fingerprints[0], j[0].target.sha256_cert_fingerprints[0]);
   const m = await (await fetch(base + '/admin.webmanifest')).json();
   assert.equal(m.name, 'QR Admin'); assert.equal(m.start_url, '/admin'); assert.equal(m.scope, '/admin');
@@ -234,4 +234,59 @@ test('assetlinks incluye la app de administración; manifest y service worker de
   assert.match(html, /<script src="\/js\/admin-push\.js" defer><\/script>/);
   const home = await (await fetch(base + '/')).text();
   assert.ok(!/admin-sw|admin\.webmanifest/.test(home));
+});
+
+test('Smart Chat: /smartchat exige sesión de administrador, redirige a su propio login y no lleva marca del generador', async () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const r = await fetch(base + '/smartchat', { redirect: 'manual' });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('location'), '/smartchat/login');
+  assert.equal((await fetch(base + '/smartchat/', { redirect: 'manual' })).status, 302);
+  const n = await user('normal-sc@example.com');
+  const rn = await n.req('GET', '/smartchat/', undefined, { redirect: 'manual' }).catch(() => null);
+  const admin = await user('jefa-push@example.com');
+  const ra = await fetch(base + '/smartchat/', { headers: { cookie: admin.cookieHeader() } });
+  assert.equal(ra.status, 200);
+  const html = await ra.text();
+  assert.match(html, /<title>Smart Chat<\/title>/);
+  assert.match(html, /manifest" href="\/smartchat\/manifest\.webmanifest"/);
+  assert.ok(!/QR|generador|qr-generador/i.test(html.replace(/\/img\/sc-/g, '')), 'sin marca del generador en la pantalla');
+  const nonAdmin = await fetch(base + '/smartchat/', { redirect: 'manual', headers: { cookie: n.cookieHeader() } });
+  assert.equal(nonAdmin.status, 302);
+  assert.equal(nonAdmin.headers.get('location'), '/smartchat/login?e=1');
+  void rn;
+  const login = await (await fetch(base + '/smartchat/login')).text();
+  assert.match(login, /Smart Chat/);
+  assert.ok(!/QR|generador/i.test(login.replace(/\/img\/sc-/g, '')));
+  assert.equal((await fetch(base + '/smartchat/app.html', { redirect: 'manual' })).status, 301);
+  const m = await (await fetch(base + '/smartchat/manifest.webmanifest')).json();
+  assert.equal(m.name, 'Smart Chat'); assert.equal(m.start_url, '/smartchat/'); assert.equal(m.scope, '/smartchat/');
+  assert.ok(!/qr/i.test(JSON.stringify(m)) || !/QR|generador/i.test(JSON.stringify(m)));
+  for (const i of m.icons) assert.equal((await fetch(base + i.src)).status, 200, i.src);
+  assert.equal((await fetch(base + '/img/sc-badge-96.png')).status, 200);
+  const sw = await fetch(base + '/smartchat/sw.js');
+  assert.equal(sw.headers.get('service-worker-allowed'), '/smartchat/');
+  const swt = await sw.text();
+  assert.match(swt, /showNotification/); assert.match(swt, /event\.waitUntil/); assert.ok(!/QR|generador/i.test(swt));
+  const js = fs.readFileSync(path.join(__dirname, '..', 'public', 'smartchat', 'app.js'), 'utf8');
+  assert.ok(!/innerHTML/.test(js));
+  assert.match((await (await fetch(base + '/robots.txt')).text()), /Disallow: \/smartchat/);
+});
+
+test('API de visitas del admin y diagnóstico de dispositivos', async () => {
+  const a = await anon();
+  assert.equal((await a.req('GET', '/api/admin/visits')).status, 401);
+  const admin = await user('jefa-push@example.com');
+  const c = await anon();
+  await beacon(c, { path: '/precios', vid: 'f6'.repeat(16), app: 1 }, { 'x-real-ip': '203.0.113.77' });
+  const r = await admin.req('GET', '/api/admin/visits');
+  assert.equal(r.status, 200);
+  assert.ok(r.data.stats.week >= 1 && r.data.stats.day >= 1);
+  assert.equal(r.data.visits[0].path, '/precios');
+  assert.equal(r.data.visits[0].app, true);
+  await admin.req('POST', '/api/admin/push/subscribe', { subscription: fakeSub(8) });
+  const p = await admin.req('GET', '/api/admin/push');
+  assert.equal(p.data.deviceList[0].host, 'push.example.test');
+  assert.ok(!JSON.stringify(p.data.deviceList).includes('abcdef0123'));
+  await admin.req('POST', '/api/admin/push/unsubscribe', { endpoint: fakeSub(8).endpoint });
 });
