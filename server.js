@@ -10,7 +10,7 @@ const zlib = require('node:zlib');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 require('./lib/binary-assets').writeBinaryAssets(__dirname);
 
-const { openDb, appSecret, getSetting } = require('./lib/db');
+const { openDb, appSecret, getSetting, setSetting } = require('./lib/db');
 const A = require('./lib/auth');
 const { createStripeClient, verifyWebhook, keyLooksValid } = require('./lib/stripe');
 const billing = require('./lib/billing');
@@ -20,6 +20,7 @@ const ADM = require('./lib/admin');
 const FREE = require('./lib/free');
 const SEO = require('./lib/seo');
 const LK = require('./lib/links');
+const CHAT = require('./lib/chat');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -30,6 +31,7 @@ const db = openDb();
 const SECRET = appSecret(db);
 FREE.migrate(db);
 LK.migrate(db);
+CHAT.migrate(db);
 const stripe = keyLooksValid(process.env.STRIPE_SECRET_KEY) ? createStripeClient({ secretKey: process.env.STRIPE_SECRET_KEY, baseUrl: process.env.STRIPE_API_BASE || undefined }) : null;
 
 const TYPES = {
@@ -62,15 +64,14 @@ function stripeConfigured() { return !!stripe; }
 const CSP = [
   "default-src 'self'",
   // Google AdSense (etiqueta en index.html, commit 3d3e22d): dominios según la guía de CSP de Google.
-  "script-src 'self' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.googleadservices.com https://*.doubleclick.net https://*.gstatic.com https://adservice.google.com https://*.adtrafficquality.google https://fundingchoicesmessages.google.com",
-  // El widget de Smartsupp inserta un bloque <style> con sus estilos, por eso style-src permite 'unsafe-inline'.
-  // Los scripts en línea siguen prohibidos (script-src sin 'unsafe-inline').
-  "style-src 'self' 'unsafe-inline' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com https://*.googlesyndication.com https://fonts.googleapis.com",
+  "script-src 'self' https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.googleadservices.com https://*.doubleclick.net https://*.gstatic.com https://adservice.google.com https://*.adtrafficquality.google https://fundingchoicesmessages.google.com",
+  // 'unsafe-inline' solo en estilos (AdSense y algunos atributos style="" de las páginas). Los scripts en línea siguen prohibidos.
+  "style-src 'self' 'unsafe-inline' https://*.googlesyndication.com https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com wss://*.smartsupp.com wss://*.smartsuppchat.com wss://*.smartsuppcdn.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.googleadservices.com https://*.doubleclick.net https://*.gstatic.com https://adservice.google.com https://*.adtrafficquality.google https://fundingchoicesmessages.google.com",
-  "font-src 'self' data: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com https://fonts.gstatic.com",
-  "media-src 'self' data: https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com",
-  "frame-src https://*.smartsupp.com https://*.smartsuppchat.com https://*.smartsuppcdn.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.googlesyndication.com https://*.adtrafficquality.google",
+  "connect-src 'self' https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.googleadservices.com https://*.doubleclick.net https://*.gstatic.com https://adservice.google.com https://*.adtrafficquality.google https://fundingchoicesmessages.google.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "media-src 'self' data:",
+  "frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.googlesyndication.com https://*.adtrafficquality.google",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -83,7 +84,7 @@ function securityHeaders(res, { redirect = false } = {}) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  // Scripts propios más el chat en vivo de Smartsupp (/js/chat.js). Los pagos ocurren en la página de Stripe (redirección).
+  // Solo scripts propios y de AdSense. El chat en vivo es propio (/js/chat.js). Los pagos ocurren en la página de Stripe (redirección).
   res.setHeader('Content-Security-Policy', CSP);
 }
 
@@ -457,6 +458,64 @@ async function linksApi(req, res, pathname, url, method) {
   return json(res, 405, { error: 'Método no permitido' });
 }
 
+// ---------------------------------------------------------------- Chat en vivo propio
+const chatMsgLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_MSG_LIMIT) || 15, windowMs: 10 * 60e3 }); // por visitante
+const chatIpLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_IP_LIMIT) || 40, windowMs: 60 * 60e3 });   // por IP
+const chatNewLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_NEW_LIMIT) || 8, windowMs: 60 * 60e3 }); // conversaciones nuevas por IP
+const chatPollLimiter = A.createRateLimiter({ limit: 1500, windowMs: 10 * 60e3 });
+const chatOnline = () => CHAT.adminOnline(getSetting, db);
+
+async function chatApi(req, res, pathname, url, method) {
+  const ip = A.clientIp(req);
+  if (pathname === '/api/chat/messages' && method === 'GET') {
+    if (!chatPollLimiter.check('cp:' + ip)) return json(res, 429, { error: 'Demasiadas consultas.' });
+    chatPollLimiter.hit('cp:' + ip);
+    const visitor = url.searchParams.get('visitor');
+    if (!CHAT.validVisitor(visitor)) return json(res, 400, { error: 'Solicitud inválida.' });
+    const conv = CHAT.getByVisitor(db, visitor);
+    if (!conv) return json(res, 200, { messages: [], unread: 0, adminOnline: chatOnline(), started: false });
+    const after = Number(url.searchParams.get('after')) || 0;
+    const msgs = CHAT.messages(db, conv.id, after);
+    const unread = conv.unread_visitor || 0;
+    if (url.searchParams.get('open') === '1' && unread) db.prepare('UPDATE chat_conversations SET unread_visitor = 0 WHERE id = ?').run(conv.id);
+    db.prepare('UPDATE chat_conversations SET last_seen = ? WHERE id = ?').run(Date.now(), conv.id);
+    return json(res, 200, { messages: msgs, unread: url.searchParams.get('open') === '1' ? 0 : unread, adminOnline: chatOnline(), started: true, name: conv.name || '', email: conv.email || '' });
+  }
+  if (pathname === '/api/chat/message' && method === 'POST') {
+    const b = await readJson(req, 8192);
+    if (!CHAT.validVisitor(b.visitor)) return json(res, 400, { error: 'Solicitud inválida.' });
+    if (!chatIpLimiter.check('ci:' + ip) || !chatMsgLimiter.check('cv:' + b.visitor)) return json(res, 429, { error: 'Enviaste muchos mensajes seguidos. Espera unos minutos e inténtalo de nuevo.' });
+    const text = CHAT.cleanText(b.text);
+    if (!text) return json(res, 400, { error: 'Escribe un mensaje.' });
+    if (text.length > CHAT.MAX_LEN) return json(res, 400, { error: 'El mensaje es demasiado largo (máximo ' + CHAT.MAX_LEN + ' caracteres).' });
+    for (const u of text.match(/https?:\/\/[^\s<>"']+/gi) || []) {
+      const v = LK.validateDestination(u, ownLinkHosts(req));
+      if (!v.ok && (v.reason === 'shortener' || v.reason === 'phishing' || v.reason === 'protocol')) return json(res, 400, { error: 'No se permiten enlaces acortados ni sospechosos en el chat.' });
+    }
+    const existing = CHAT.getByVisitor(db, b.visitor);
+    if (!existing && !chatNewLimiter.check('cn:' + ip)) return json(res, 429, { error: 'Demasiadas conversaciones nuevas desde tu red. Inténtalo más tarde.' });
+    const user = A.sessionUser(db, req);
+    const conv = CHAT.touch(db, { visitor: b.visitor, name: b.name, email: b.email, page: b.page, ua: req.headers['user-agent'], ipH: FREE.ipHash(SECRET, ip), userId: user ? user.id : null });
+    if (CHAT.countMessages(db, conv.id) >= CHAT.MAX_MESSAGES_PER_CONV) return json(res, 400, { error: 'Esta conversación llegó a su límite de mensajes.' });
+    if (!existing) chatNewLimiter.hit('cn:' + ip);
+    chatIpLimiter.hit('ci:' + ip); chatMsgLimiter.hit('cv:' + b.visitor);
+    const msg = CHAT.addMessage(db, conv, 'visitor', text);
+    return json(res, 201, { message: msg, adminOnline: chatOnline() });
+  }
+  if (pathname === '/api/chat/profile' && method === 'POST') {
+    const b = await readJson(req, 4096);
+    if (!CHAT.validVisitor(b.visitor)) return json(res, 400, { error: 'Solicitud inválida.' });
+    if (!chatIpLimiter.check('ci:' + ip)) return json(res, 429, { error: 'Demasiadas solicitudes.' });
+    chatIpLimiter.hit('ci:' + ip);
+    if (b.email && !CHAT.cleanEmail(b.email)) return json(res, 400, { error: 'Escribe un correo válido.' });
+    if (!CHAT.getByVisitor(db, b.visitor)) return json(res, 404, { error: 'Primero envía un mensaje.' });
+    const user = A.sessionUser(db, req);
+    CHAT.touch(db, { visitor: b.visitor, name: b.name, email: b.email, page: b.page, ua: req.headers['user-agent'], userId: user ? user.id : null });
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 404, { error: 'No encontrado' });
+}
+
 // ---------------------------------------------------------------- API
 function requireUser(req, res) {
   const u = A.sessionUser(db, req);
@@ -626,6 +685,7 @@ async function api(req, res, pathname, url) {
   }
 
   if (pathname === '/api/links' || pathname.startsWith('/api/links/')) return linksApi(req, res, pathname, url, method);
+  if (pathname.startsWith('/api/chat/')) return chatApi(req, res, pathname, url, method);
 
   if (pathname === '/api/qr' && method === 'GET') {
     const u = requireUser(req, res); if (!u) return;
@@ -785,6 +845,36 @@ async function api(req, res, pathname, url) {
     if (pathname === '/api/admin/summary' && method === 'GET') return json(res, 200, ADM.summary(db));
     if (pathname === '/api/admin/users' && method === 'GET') return json(res, 200, { users: ADM.listUsers(db, url.searchParams.get('q') || '') });
     if (pathname === '/api/admin/payments' && method === 'GET') return json(res, 200, await ADM.recentPayments(db, stripe));
+    if (pathname === '/api/admin/chat' && method === 'GET') {
+      setSetting(db, 'chat_admin_seen', Date.now());
+      return json(res, 200, Object.assign(CHAT.list(db), { adminOnline: true }));
+    }
+    const mC = /^\/api\/admin\/chat\/(\d+)(\/reply)?$/.exec(pathname);
+    if (mC) {
+      setSetting(db, 'chat_admin_seen', Date.now());
+      const conv = CHAT.getForAdmin(db, Number(mC[1]));
+      if (!conv) return json(res, 404, { error: 'No encontramos esa conversación.' });
+      if (!mC[2] && method === 'GET') {
+        const after = Number(url.searchParams.get('after')) || 0;
+        if (conv.unread_admin) db.prepare('UPDATE chat_conversations SET unread_admin = 0 WHERE id = ?').run(conv.id);
+        return json(res, 200, { conversation: CHAT.adminRow(conv), messages: CHAT.messages(db, conv.id, after) });
+      }
+      if (mC[2] && method === 'POST') {
+        const b = await readJson(req, 8192);
+        const text = CHAT.cleanText(b.text);
+        if (!text) return json(res, 400, { error: 'Escribe una respuesta.' });
+        if (text.length > 4000) return json(res, 400, { error: 'La respuesta es demasiado larga.' });
+        const msg = CHAT.addMessage(db, conv, 'admin', text);
+        db.prepare('UPDATE chat_conversations SET unread_admin = 0 WHERE id = ?').run(conv.id);
+        return json(res, 201, { message: msg });
+      }
+      if (!mC[2] && (method === 'PATCH' || method === 'POST')) {
+        const b = await readJson(req, 4096);
+        db.prepare('UPDATE chat_conversations SET closed = ? WHERE id = ?').run(b.closed ? 1 : 0, conv.id);
+        return json(res, 200, { ok: true, closed: !!b.closed });
+      }
+      if (!mC[2] && method === 'DELETE') { db.prepare('DELETE FROM chat_conversations WHERE id = ?').run(conv.id); return json(res, 200, { ok: true }); }
+    }
     if (pathname === '/api/admin/links' && method === 'GET') return json(res, 200, { links: LK.adminList(db, url.searchParams.get('q') || '').map((r) => ({ id: r.id, code: r.code, shortUrl: baseUrl(req) + '/r/' + r.code, destination: r.destination, custom: !!r.custom, disabled: !!r.disabled, reason: r.disabled_reason || '', owner: r.email || '(sin cuenta)', clicks: r.clicks, createdAt: r.created_at })) });
     const mL = /^\/api\/admin\/links\/(\d+)$/.exec(pathname);
     if (mL) {

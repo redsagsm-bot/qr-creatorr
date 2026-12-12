@@ -27,8 +27,8 @@ test('GET / sirve la página principal con SEO básico', async () => {
   const csp = r.headers.get('content-security-policy') || '';
   assert.match(csp, /script-src 'self'/);
   assert.ok(!/unsafe-inline/.test((/script-src[^;]*/.exec(csp) || [''])[0]), 'sin scripts en línea');
-  assert.match(csp, /script-src[^;]*https:\/\/\*\.smartsuppchat\.com/);
-  assert.match(csp, /connect-src[^;]*wss:\/\/\*\.smartsuppchat\.com/);
+  assert.ok(!/smartsupp/i.test(csp), 'sin dominios de Smartsupp');
+  assert.ok(!/wss:/.test(csp), 'sin websockets de terceros');
 });
 
 test('/index.html redirige a /', async () => {
@@ -85,7 +85,7 @@ test('CSP permite Google AdSense (scripts, marcos y conexiones) sin scripts en l
   for (const d of ['https://googleads.g.doubleclick.net', 'https://tpc.googlesyndication.com', 'https://*.google.com', 'https://*.doubleclick.net', 'https://*.googlesyndication.com']) assert.ok(dir('frame-src').includes(d), 'frame-src ' + d);
   assert.ok(dir('img-src').includes('https:'));
   assert.ok(!dir('script-src').includes('unsafe-inline'));
-  assert.match(dir('script-src'), /smartsuppchat/);
+  assert.ok(!/smartsupp/i.test(csp));
   const a = await fetch(base + '/ads.txt');
   assert.equal(a.status, 200);
   assert.match(a.headers.get('content-type'), /text\/plain/);
