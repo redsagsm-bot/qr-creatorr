@@ -23,6 +23,7 @@
       <a href="/">Crear QR</a>
       <a href="/panel">Mi panel</a>
       <a href="/admin" aria-current="page">Admin</a>
+      <a href="#mensajes" id="nav-chat">Mensajes<span class="nav-badge" id="nav-unread" hidden></span></a>
     </nav>
   </div>
 </header>
@@ -45,6 +46,35 @@
     <div class="admin-card"><span>MRR estimado</span><b id="c-mrr">—</b><small>MXN / mes</small></div>
     <div class="admin-card"><span>Códigos QR</span><b id="c-qr">—</b><small id="c-qr-split"></small></div>
     <div class="admin-card"><span>Escaneos de QR dinámicos</span><b id="c-scans">—</b></div>
+  </section>
+
+  <section class="panel admin-section" id="mensajes" aria-label="Mensajes del chat">
+    <div class="admin-section-head">
+      <h2>Mensajes <span class="chat-unread" id="chat-total" hidden></span></h2>
+      <div class="chat-tools">
+        <button type="button" class="btn sm ghost" id="chat-notify">Activar avisos del navegador</button>
+        <label class="hint"><input type="checkbox" id="chat-sound" checked> Sonido</label>
+      </div>
+    </div>
+    <p class="hint">Los avisos (sonido, notificación y contador en la pestaña) funcionan mientras esta página de administración esté abierta. Los visitantes ven «en línea» mientras la tengas abierta.</p>
+    <div class="chat-admin">
+      <div class="chat-conv-list" id="chat-list" aria-label="Conversaciones"></div>
+      <div class="chat-thread" id="chat-thread" hidden>
+        <div class="chat-thread-head">
+          <div id="chat-info"></div>
+          <div class="chat-tools">
+            <button type="button" class="btn sm ghost" id="chat-close">Cerrar conversación</button>
+            <button type="button" class="btn sm ghost" id="chat-del">Eliminar</button>
+          </div>
+        </div>
+        <div class="chat-msgs" id="chat-msgs" role="log" aria-live="polite"></div>
+        <form class="chat-reply" id="chat-reply">
+          <textarea id="chat-text" rows="2" maxlength="4000" placeholder="Escribe tu respuesta…" aria-label="Respuesta"></textarea>
+          <button type="submit" class="btn">Responder</button>
+        </form>
+      </div>
+      <p class="hint" id="chat-empty">Todavía no hay conversaciones.</p>
+    </div>
   </section>
 
   <section class="panel admin-section" aria-label="Usuarios">
@@ -117,5 +147,6 @@
 </footer>
 <script src="/js/common.js" defer></script>
 <script src="/js/admin.js" defer></script>
+<script src="/js/admin-chat.js" defer></script>
 </body>
 </html>
