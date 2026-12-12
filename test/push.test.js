@@ -1,0 +1,237 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { fakeStripe, listen, Client, tmpDir } = require('./helpers');
+
+const stripeFake = fakeStripe();
+let base;
+let app;
+const sent = [];
+const UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
+
+test.before(async () => {
+  const stripeBase = await listen(stripeFake.srv);
+  process.env.DATA_DIR = tmpDir();
+  process.env.STRIPE_SECRET_KEY = 'sk_test_falso';
+  process.env.STRIPE_API_BASE = stripeBase;
+  process.env.STRIPE_PRICE_PRO_MONTHLY = 'price_month';
+  process.env.ADMIN_EMAILS = 'jefa-push@example.com';
+  process.env.REGISTER_RATE_LIMIT = '1000';
+  process.env.VISIT_IP_LIMIT = '1000';
+  process.env.CHAT_IP_LIMIT = '1000';
+  process.env.GEO_LOOKUP = '0';
+  app = require('../server.js');
+  app.notifier.setSender(async (sub, payload, opts) => { sent.push({ sub, payload: JSON.parse(payload), opts }); });
+  base = await listen(app.server);
+});
+test.after(() => { app.server.close(); stripeFake.srv.close(); });
+
+async function anon() { const c = new Client(base); await c.getConfig(); return c; }
+async function user(email) {
+  const c = new Client(base);
+  await c.getConfig();
+  let r = await c.req('POST', '/api/auth/registro', { email, password: 'contrasena123' });
+  if (r.status === 409) r = await c.req('POST', '/api/auth/login', { email, password: 'contrasena123' });
+  assert.ok(r.status === 201 || r.status === 200, JSON.stringify(r.data));
+  return c;
+}
+const fakeSub = (n = 1) => ({
+  endpoint: 'https://push.example.test/send/' + 'abcdef0123456789'.repeat(3) + n,
+  keys: { p256dh: crypto.randomBytes(65).toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') },
+});
+const visitCount = () => app.db.prepare('SELECT COUNT(*) c FROM site_visits').get().c;
+const beacon = (c, body, headers = {}) => c.req('POST', '/api/visit', body, { noCsrf: true, headers: Object.assign({ 'user-agent': UA, 'accept-language': 'es-MX,es;q=0.9', 'x-real-ip': '203.0.113.10' }, headers) });
+
+test('endpoints de push del admin: 401/404 sin sesión de administrador', async () => {
+  const a = await anon();
+  assert.equal((await a.req('GET', '/api/admin/push')).status, 401);
+  assert.equal((await a.req('POST', '/api/admin/push/test', {})).status, 401);
+  const n = await user('normal-push@example.com');
+  for (const [m, p] of [['GET', '/api/admin/push'], ['POST', '/api/admin/push/subscribe'], ['POST', '/api/admin/push/unsubscribe'], ['POST', '/api/admin/push/settings'], ['POST', '/api/admin/push/test']]) {
+    assert.equal((await n.req(m, p, m === 'POST' ? {} : undefined)).status, 404, p);
+  }
+});
+
+test('las llaves VAPID se crean una vez, se guardan en la base y no se exponen (solo la pública)', async () => {
+  const admin = await user('jefa-push@example.com');
+  const r = await admin.req('GET', '/api/admin/push');
+  assert.equal(r.status, 200);
+  assert.match(r.data.publicKey, /^[A-Za-z0-9_-]{87}$/);
+  assert.equal(r.data.publicKey, app.db.prepare("SELECT value FROM settings WHERE key = 'vapid_public'").get().value);
+  assert.ok(!JSON.stringify(r.data).includes(app.db.prepare("SELECT value FROM settings WHERE key = 'vapid_private'").get().value));
+  const PUSH = require('../lib/push');
+  const { getSetting, setSetting } = require('../lib/db');
+  const again = PUSH.createNotifier({ db: app.db, getSetting, setSetting });
+  assert.equal(again.publicKey, r.data.publicKey);
+  process.env.VAPID_PUBLIC_KEY = 'PUB'; process.env.VAPID_PRIVATE_KEY = 'PRIV';
+  try { assert.equal(PUSH.createNotifier({ db: app.db, getSetting, setSetting }).publicKey, 'PUB'); } finally { delete process.env.VAPID_PUBLIC_KEY; delete process.env.VAPID_PRIVATE_KEY; }
+});
+
+test('suscribir, probar, ajustes y limpieza de suscripciones caducadas (410)', async () => {
+  const admin = await user('jefa-push@example.com');
+  assert.equal((await admin.req('POST', '/api/admin/push/subscribe', { subscription: { endpoint: 'http://inseguro', keys: {} } })).status, 400);
+  assert.equal((await admin.req('POST', '/api/admin/push/test', {})).status, 400); // sin dispositivos
+  const s1 = fakeSub(1), s2 = fakeSub(2);
+  assert.equal((await admin.req('POST', '/api/admin/push/subscribe', { subscription: s1 })).status, 201);
+  assert.equal((await admin.req('POST', '/api/admin/push/subscribe', { subscription: s2 })).status, 201);
+  assert.equal((await admin.req('POST', '/api/admin/push/subscribe', { subscription: s2 })).data.devices, 2); // sin duplicar
+  sent.length = 0;
+  const t = await admin.req('POST', '/api/admin/push/test', {});
+  assert.equal(t.data.sent, 2);
+  assert.equal(sent[0].payload.title, 'Prueba de QR Admin');
+  assert.ok(sent[0].opts.vapidDetails.publicKey && sent[0].opts.vapidDetails.privateKey);
+  // 410 en una de ellas: se elimina
+  app.notifier.setSender(async (sub) => { if (sub.endpoint === s2.endpoint) throw Object.assign(new Error('gone'), { statusCode: 410 }); });
+  const t2 = await admin.req('POST', '/api/admin/push/test', {});
+  assert.deepEqual([t2.data.sent, t2.data.removed], [1, 1]);
+  assert.equal(app.db.prepare('SELECT COUNT(*) c FROM push_subscriptions').get().c, 1);
+  app.notifier.setSender(async (sub, payload, opts) => { sent.push({ sub, payload: JSON.parse(payload), opts }); });
+  assert.equal((await admin.req('POST', '/api/admin/push/settings', { visits: false })).data.settings.visits, false);
+  assert.equal((await admin.req('GET', '/api/admin/push')).data.settings.chat, true);
+  await admin.req('POST', '/api/admin/push/settings', { visits: true });
+  assert.equal((await admin.req('POST', '/api/admin/push/unsubscribe', { endpoint: s1.endpoint })).data.devices, 0);
+});
+
+test('baliza /api/visit: visita real cuenta; bots, rutas raras, sin idioma, tipo equivocado y admin se ignoran', async () => {
+  const a = await anon();
+  const before = visitCount();
+  assert.equal((await beacon(a, { path: '/qr-wifi', vid: 'a'.repeat(32), app: 0, ref: 'www.google.com' })).status, 204);
+  assert.equal(visitCount(), before + 1);
+  const row = app.db.prepare('SELECT * FROM site_visits ORDER BY id DESC LIMIT 1').get();
+  assert.equal(row.path, '/qr-wifi'); assert.equal(row.os, 'Android'); assert.equal(row.referrer, 'google.com');
+  const ignored = [
+    () => beacon(a, { path: '/' }, { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' }),
+    () => beacon(a, { path: '/' }, { 'user-agent': 'Mozilla/5.0 HeadlessChrome/126.0 Safari/537.36' }),
+    () => beacon(a, { path: '/' }, { 'user-agent': 'python-requests/2.31' }),
+    () => beacon(a, { path: '/' }, { 'user-agent': 'curl/8.0' }),
+    () => beacon(a, { path: '/' }, { 'accept-language': '' }),
+    () => beacon(a, { path: '/wp-login.php' }),
+    () => beacon(a, { path: '/xmlrpc.php' }),
+    () => beacon(a, { path: '/admin' }),
+    () => beacon(a, { path: '/api/config' }),
+    () => beacon(a, { path: '/../etc/passwd' }),
+    () => beacon(a, { path: '/no-existe-esta-pagina' }),
+    () => beacon(a, { path: '/' }, { origin: 'https://malo.example' }),
+    () => a.req('POST', '/api/visit', 'path=/', { raw: true, noCsrf: true, headers: { 'content-type': 'text/plain', 'user-agent': UA, 'accept-language': 'es' } }),
+  ];
+  for (const f of ignored) assert.equal((await f()).status, 204);
+  assert.equal(visitCount(), before + 1, 'ninguna de las ignoradas se guardó');
+  // sesión de administrador: no cuenta (aunque venga de otra IP)
+  const admin = await user('jefa-push@example.com');
+  assert.equal((await beacon(admin, { path: '/precios' }, { 'x-real-ip': '203.0.113.11' })).status, 204);
+  assert.equal(visitCount(), before + 1);
+  // la IP desde la que el admin usó el panel también se descarta (aunque no lleve su cookie)
+  await admin.req('GET', '/api/admin/push', undefined, { headers: { 'x-real-ip': '198.51.100.7' } });
+  assert.equal((await beacon(a, { path: '/precios' }, { 'x-real-ip': '198.51.100.7' })).status, 204);
+  assert.equal(visitCount(), before + 1);
+  assert.equal((await beacon(a, { path: '/precios' }, { 'x-real-ip': '203.0.113.12' })).status, 204);
+  assert.equal(visitCount(), before + 2);
+});
+
+test('notificaciones de visitas: una por visitante cada 30 min, tope global de 1 cada 2 min con agrupación; chat 1/min por conversación', async () => {
+  const PUSH = require('../lib/push');
+  const { openDb, getSetting, setSetting } = require('../lib/db');
+  const db = openDb(tmpDir());
+  PUSH.migrate(db);
+  let t = 1e12; const out = [];
+  const n = PUSH.createNotifier({ db, getSetting, setSetting, now: () => t, sender: async (sub, payload) => { out.push(JSON.parse(payload)); } });
+  n.addSubscription(fakeSub(9), { userId: 1, ua: UA });
+  const v = (p) => ({ path: p, country: 'MX', os: 'Android', app: 0, referrer: '' });
+  assert.equal(n.notifyVisit(v('/qr-wifi'), ['v:1', 'i:1']), true);
+  await n.flushVisits();
+  assert.equal(out.length, 1);
+  assert.equal(out[0].title, 'Nueva visita');
+  assert.equal(out[0].body, '/qr-wifi · México · Android');
+  // mismo visitante: se ignora; otro IP con mismo vid: también
+  t += 60e3;
+  assert.equal(n.notifyVisit(v('/'), ['v:1', 'i:5']), false);
+  // tres visitantes nuevos dentro de los 2 minutos: se agrupan y no salen todavía
+  assert.equal(n.notifyVisit(v('/a'), ['v:2', 'i:2']), true);
+  assert.equal(n.notifyVisit(v('/b'), ['v:3', 'i:3']), true);
+  assert.equal(n.notifyVisit(Object.assign(v('/precios'), { app: 1 }), ['v:4', 'i:4']), true);
+  await n.flushVisits();
+  assert.equal(out.length, 1);
+  t += 61e3; // ya pasaron 2 min desde el último envío
+  await n.flushVisits();
+  assert.equal(out.length, 2);
+  assert.equal(out[1].title, '3 visitas nuevas');
+  assert.match(out[1].body, /^Última: \/precios · México · app$/);
+  clearTimeout(n.state.timer);
+  // 30 min después el mismo visitante vuelve a contar
+  t += 31 * 60e3;
+  assert.equal(n.notifyVisit(v('/'), ['v:1', 'i:1']), true);
+  clearTimeout(n.state.timer);
+  // apagado desde ajustes
+  n.saveSettings({ visits: false, chat: true });
+  assert.equal(n.notifyVisit(v('/'), ['v:77']), false);
+  // chat
+  out.length = 0;
+  assert.equal(await n.notifyChat({ id: 5, name: 'Ana', email: '' }, 'Hola, necesito ayuda'), true);
+  assert.equal(out[0].title, 'Nuevo mensaje en el chat');
+  assert.equal(out[0].body, 'Ana: Hola, necesito ayuda');
+  assert.equal(out[0].url, '/admin#chat=5');
+  assert.equal(await n.notifyChat({ id: 5, name: 'Ana' }, 'otro'), false);
+  assert.equal(await n.notifyChat({ id: 6, name: '', email: 'x@y.mx' }, 'otro'), true);
+  t += 61e3;
+  assert.equal(await n.notifyChat({ id: 5, name: 'Ana' }, 'otro más'), true);
+});
+
+test('mensaje del chat de un visitante dispara una notificación con enlace a la conversación', async () => {
+  const admin = await user('jefa-push@example.com');
+  await admin.req('POST', '/api/admin/push/subscribe', { subscription: fakeSub(3) });
+  sent.length = 0;
+  const v = await anon();
+  const V = 'e5'.repeat(16);
+  assert.equal((await v.req('POST', '/api/chat/message', { visitor: V, text: 'Quiero un QR de WiFi', name: 'Luis' })).status, 201);
+  await new Promise((r) => setTimeout(r, 50));
+  const n = sent.find((x) => x.payload.kind === 'chat');
+  assert.ok(n);
+  assert.equal(n.payload.body, 'Luis: Quiero un QR de WiFi');
+  const id = app.db.prepare('SELECT id FROM chat_conversations WHERE visitor_id = ?').get(V).id;
+  assert.equal(n.payload.url, '/admin#chat=' + id);
+  await admin.req('DELETE', '/api/admin/chat/' + id);
+  await admin.req('POST', '/api/admin/push/unsubscribe', { endpoint: fakeSub(3).endpoint });
+});
+
+test('web-push: el mensaje cifrado se descifra con las llaves del receptor y la cabecera VAPID es válida', async () => {
+  let webpush, ece;
+  try { webpush = require('web-push'); ece = require('http_ece'); } catch { return; }
+  const ecdh = crypto.createECDH('prime256v1'); ecdh.generateKeys();
+  const auth = crypto.randomBytes(16);
+  const sub = { endpoint: 'https://fcm.example.test/fcm/send/xyz', keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: auth.toString('base64url') } };
+  const { publicKey, privateKey } = require('../lib/push').generateVapid();
+  const d = webpush.generateRequestDetails(sub, JSON.stringify({ title: 'Nueva visita', body: '/qr-wifi' }), { vapidDetails: { subject: 'mailto:a@b.mx', publicKey, privateKey }, TTL: 60 });
+  const plain = ece.decrypt(d.body, { version: 'aes128gcm', privateKey: ecdh, authSecret: auth.toString('base64url') });
+  assert.equal(JSON.parse(plain.toString()).title, 'Nueva visita');
+  const m = /^vapid t=([^,]+), k=(.+)$/.exec(d.headers.Authorization);
+  assert.ok(m);
+  assert.equal(m[2], publicKey);
+  const [h, p, sig] = m[1].split('.');
+  assert.equal(JSON.parse(Buffer.from(p, 'base64url')).aud, 'https://fcm.example.test');
+  const pub = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: Buffer.from(publicKey, 'base64url').subarray(1, 33).toString('base64url'), y: Buffer.from(publicKey, 'base64url').subarray(33).toString('base64url') }, format: 'jwk' });
+  assert.ok(crypto.verify('sha256', Buffer.from(h + '.' + p), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')));
+});
+
+test('assetlinks incluye la app de administración; manifest y service worker de /admin', async () => {
+  const j = await (await fetch(base + '/.well-known/assetlinks.json')).json();
+  assert.equal(j.length, 2);
+  assert.equal(j[0].target.package_name, 'com.qrgenerador.app');
+  assert.equal(j[1].target.package_name, 'com.qrgenerador.admin');
+  assert.equal(j[1].target.sha256_cert_fingerprints[0], j[0].target.sha256_cert_fingerprints[0]);
+  const m = await (await fetch(base + '/admin.webmanifest')).json();
+  assert.equal(m.name, 'QR Admin'); assert.equal(m.start_url, '/admin'); assert.equal(m.scope, '/admin');
+  for (const i of m.icons) assert.equal((await fetch(base + i.src)).status, 200);
+  const sw = await fetch(base + '/admin-sw.js');
+  assert.equal(sw.status, 200);
+  assert.equal(sw.headers.get('service-worker-allowed'), '/admin');
+  assert.match(sw.headers.get('cache-control'), /no-cache/);
+  const t = await sw.text();
+  assert.match(t, /addEventListener\('push'/); assert.match(t, /notificationclick/);
+  const fs = require('node:fs'), path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8');
+  assert.match(html, /rel="manifest" href="\/admin\.webmanifest"/);
+  assert.match(html, /<script src="\/js\/admin-push\.js" defer><\/script>/);
+  const home = await (await fetch(base + '/')).text();
+  assert.ok(!/admin-sw|admin\.webmanifest/.test(home));
+});

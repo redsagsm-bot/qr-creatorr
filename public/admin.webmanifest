@@ -1,0 +1,20 @@
+{
+  "id": "/admin",
+  "name": "QR Admin",
+  "short_name": "QR Admin",
+  "description": "Administración de Generador QR: avisos de visitas y mensajes del chat.",
+  "lang": "es-MX",
+  "dir": "ltr",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "categories": ["business", "utilities"],
+  "icons": [
+    { "src": "/img/admin-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/admin-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/admin-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

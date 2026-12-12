@@ -21,6 +21,7 @@ const FREE = require('./lib/free');
 const SEO = require('./lib/seo');
 const LK = require('./lib/links');
 const CHAT = require('./lib/chat');
+const PUSH = require('./lib/push');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -29,9 +30,12 @@ const HOST = process.env.HOST || '0.0.0.0';
 if (process.env.NODE_TEST_CONTEXT && !process.env.DATA_DIR) process.env.DATA_DIR = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'qr-test-'));
 const db = openDb();
 const SECRET = appSecret(db);
+// Notificaciones push al celular del administrador (VAPID en la base si no hay variables de entorno).
+const NOTIF = PUSH.createNotifier({ db, getSetting, setSetting, subject: (() => { const u = String(process.env.PUBLIC_URL || ''); return /^https:\/\//.test(u) ? u : 'mailto:admin@qr-generador.com'; })() });
 FREE.migrate(db);
 LK.migrate(db);
 CHAT.migrate(db);
+PUSH.migrate(db);
 const stripe = keyLooksValid(process.env.STRIPE_SECRET_KEY) ? createStripeClient({ secretKey: process.env.STRIPE_SECRET_KEY, baseUrl: process.env.STRIPE_API_BASE || undefined }) : null;
 
 const TYPES = {
@@ -500,6 +504,7 @@ async function chatApi(req, res, pathname, url, method) {
     if (!existing) chatNewLimiter.hit('cn:' + ip);
     chatIpLimiter.hit('ci:' + ip); chatMsgLimiter.hit('cv:' + b.visitor);
     const msg = CHAT.addMessage(db, conv, 'visitor', text);
+    NOTIF.notifyChat(conv, text).catch(() => {});
     return json(res, 201, { message: msg, adminOnline: chatOnline() });
   }
   if (pathname === '/api/chat/profile' && method === 'POST') {
@@ -514,6 +519,45 @@ async function chatApi(req, res, pathname, url, method) {
     return json(res, 200, { ok: true });
   }
   return json(res, 404, { error: 'No encontrado' });
+}
+
+// ---------------------------------------------------------------- Visitas (aviso al administrador)
+const visitIpLimiter = A.createRateLimiter({ limit: Number(process.env.VISIT_IP_LIMIT) || 60, windowMs: 60 * 60e3 });
+const KNOWN_PUBLIC_PATHS = () => new Set(['/', ...Object.keys(PAGES).filter((p) => !['/panel', '/cuenta', '/restablecer'].includes(p)), ...SEO.BY_PATH.keys()]);
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  let o; try { o = new URL(origin).host; } catch { return false; }
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const pub = billing.publicUrl();
+  let pubHost = null; try { pubHost = pub ? new URL(pub).host : null; } catch { /* sin PUBLIC_URL */ }
+  return o === host || o === pubHost;
+}
+// Baliza que manda el JavaScript de cada página (/js/appmode.js). Los bots casi nunca ejecutan JS; además se filtran por
+// User-Agent, idioma, ruta y sesión de administrador. Siempre responde 204 para no dar pistas.
+async function visitApi(req, res) {
+  const done = () => { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); };
+  if (!/^application\/json/i.test(String(req.headers['content-type'] || '')) || !sameOrigin(req)) return done();
+  const ip = A.clientIp(req);
+  if (!visitIpLimiter.check('v:' + ip)) return done();
+  visitIpLimiter.hit('v:' + ip);
+  let b; try { b = await readJson(req, 2048); } catch { return done(); }
+  const ua = String(req.headers['user-agent'] || '');
+  if (PUSH.isBotUa(ua) || !req.headers['accept-language']) return done();
+  let p = String(b.path || '');
+  if (p.length > 1) p = p.replace(/\/+$/, '');
+  if (!/^\/[A-Za-z0-9\-_/.]{0,99}$/.test(p) || PUSH.NOISE_PATH.test(p) || !KNOWN_PUBLIC_PATHS().has(p)) return done();
+  const user = A.sessionUser(db, req);
+  if (user && ADM.isAdmin(user)) return done();
+  const ipH = FREE.ipHash(SECRET, ip);
+  if (NOTIF.isAdminIp(ipH)) return done();
+  let ref = ''; try { ref = String(b.ref || '').toLowerCase().replace(/^www\./, '').slice(0, 80); if (!/^[a-z0-9.-]*$/.test(ref)) ref = ''; } catch { ref = ''; }
+  if (ref && ref.endsWith('qr-generador.com')) ref = '';
+  const v = { path: p, country: PUSH.countryFromHeaders(req.headers), os: PUSH.osFromUa(ua), app: b.app ? 1 : 0, referrer: ref };
+  NOTIF.recordVisit(v);
+  const vid = /^[a-f0-9]{32}$/.test(String(b.vid || '')) ? 'v:' + b.vid : null;
+  NOTIF.notifyVisit(v, [vid, 'i:' + ipH].filter(Boolean));
+  return done();
 }
 
 // ---------------------------------------------------------------- API
@@ -541,6 +585,8 @@ async function api(req, res, pathname, url) {
     try { await handleStripeEvent(event); } catch (e) { console.error('[stripe] error procesando evento:', e.message); }
     return json(res, 200, { received: true });
   }
+
+  if (pathname === '/api/visit' && method === 'POST') return visitApi(req, res);
 
   if (mutating && pathname !== '/api/ops' && !csrfOk(req)) return json(res, 403, { error: 'Token de seguridad inválido. Recarga la página e inténtalo de nuevo.' });
 
@@ -842,6 +888,31 @@ async function api(req, res, pathname, url) {
     if (!admin) return json(res, 401, { error: 'Inicia sesión.' });
     if (!ADM.isAdmin(admin)) return json(res, 404, { error: 'No encontrado' });
 
+    NOTIF.noteAdminIp(FREE.ipHash(SECRET, A.clientIp(req)));
+    if (pathname === '/api/admin/push' && method === 'GET') {
+      return json(res, 200, { supported: NOTIF.available(), publicKey: NOTIF.publicKey, devices: NOTIF.countSubscriptions(), settings: NOTIF.settings(), stats: NOTIF.visitStats() });
+    }
+    if (pathname === '/api/admin/push/subscribe' && method === 'POST') {
+      const b = await readJson(req, 4096);
+      if (!NOTIF.addSubscription(b.subscription, { userId: admin.id, ua: req.headers['user-agent'] })) return json(res, 400, { error: 'Suscripción inválida.' });
+      return json(res, 201, { ok: true, devices: NOTIF.countSubscriptions() });
+    }
+    if (pathname === '/api/admin/push/unsubscribe' && method === 'POST') {
+      const b = await readJson(req, 2048);
+      NOTIF.removeSubscription(b.endpoint);
+      return json(res, 200, { ok: true, devices: NOTIF.countSubscriptions() });
+    }
+    if (pathname === '/api/admin/push/settings' && method === 'POST') {
+      const b = await readJson(req, 1024);
+      const cur = NOTIF.settings();
+      NOTIF.saveSettings({ visits: b.visits === undefined ? cur.visits : !!b.visits, chat: b.chat === undefined ? cur.chat : !!b.chat });
+      return json(res, 200, { ok: true, settings: NOTIF.settings() });
+    }
+    if (pathname === '/api/admin/push/test' && method === 'POST') {
+      if (!NOTIF.countSubscriptions()) return json(res, 400, { error: 'Primero activa las notificaciones en este dispositivo.' });
+      const r = await NOTIF.sendTest();
+      return json(res, 200, r);
+    }
     if (pathname === '/api/admin/summary' && method === 'GET') return json(res, 200, ADM.summary(db));
     if (pathname === '/api/admin/users' && method === 'GET') return json(res, 200, { users: ADM.listUsers(db, url.searchParams.get('q') || '') });
     if (pathname === '/api/admin/payments' && method === 'GET') return json(res, 200, await ADM.recentPayments(db, stripe));
@@ -1011,15 +1082,18 @@ function handleShortenedLink(req, res, code) {
 // ---------------------------------------------------------------- Servidor
 const LEGACY_HOSTS = new Set(String(process.env.LEGACY_REDIRECT_HOSTS || 'generador-qr-production.up.railway.app').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE || 'com.qrgenerador.app';
+const ADMIN_ANDROID_PACKAGE = process.env.ADMIN_ANDROID_PACKAGE || 'com.qrgenerador.admin';
 // Huella SHA-256 de la llave de subida (upload key) de la app Android. La de Google Play App Signing va en ASSETLINKS_SHA256.
 const ANDROID_UPLOAD_SHA256 = 'B9:C8:95:CC:99:FE:DA:D4:03:E5:BD:09:46:0F:A7:72:D0:06:AE:C3:80:12:73:2D:50:50:8B:7C:9C:B6:9C:46';
 function assetLinks() {
-  const fps = [ANDROID_UPLOAD_SHA256, ...String(process.env.ASSETLINKS_SHA256 || '').split(',')]
-    .map((f) => f.trim().toUpperCase()).filter((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f));
-  return [{
-    relation: ['delegate_permission/common.handle_all_urls'],
-    target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: [...new Set(fps)] },
-  }];
+  const clean = (list) => list.map((f) => f.trim().toUpperCase()).filter((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f));
+  const fps = clean([ANDROID_UPLOAD_SHA256, ...String(process.env.ASSETLINKS_SHA256 || '').split(',')]);
+  // App de administración (solo instalación directa del APK, firmada con la misma llave de subida).
+  const adminFps = clean([ANDROID_UPLOAD_SHA256, ...String(process.env.ADMIN_ASSETLINKS_SHA256 || '').split(',')]);
+  return [
+    { relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: [...new Set(fps)] } },
+    { relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: ADMIN_ANDROID_PACKAGE, sha256_cert_fingerprints: [...new Set(adminFps)] } },
+  ];
 }
 const APEX_REDIRECTS = new Set(String(process.env.APEX_REDIRECT_HOSTS || 'qr-generador.com').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 
@@ -1073,6 +1147,12 @@ async function handler(req, res) {
       send(res, 200, data, TYPES['.js'], { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
     });
   }
+  if (pathname === '/admin-sw.js') {
+    return fs.readFile(path.join(PUBLIC_DIR, 'admin-sw.js'), (err, data) => {
+      if (err) return send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
+      send(res, 200, data, TYPES['.js'], { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/admin' });
+    });
+  }
   if (pathname === '/health') return send(res, 200, JSON.stringify({ ok: true }), 'application/json; charset=utf-8', { 'Cache-Control': 'no-store' });
   const mR = /^\/r\/([^/]+)\/?$/.exec(pathname);
   if (mR) return handleShortLink(req, res, mR[1]);
@@ -1119,4 +1199,4 @@ if (require.main === module) {
     } catch { /* ignorar */ }
   }, 3600e3).unref();
 }
-module.exports = { server, baseUrl, db, getBillingInfo: () => billingInfo };
+module.exports = { server, baseUrl, db, notifier: NOTIF, getBillingInfo: () => billingInfo };
