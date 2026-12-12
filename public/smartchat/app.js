@@ -228,6 +228,16 @@
       diagLine('Celulares registrados en el servidor', String(d.devices)),
       diagLine('Último aviso recibido por este celular', lp ? ago(lp.ts) + (lp.shown === false ? ' (no se pudo mostrar: ' + (lp.err || 'error') + ')' : ' (mostrado)') : 'ninguno todavía'),
       diagLine('Servicio push aceptó el último envío', d.deviceList.length && d.deviceList[0].lastOk ? ago(d.deviceList[0].lastOk) : 'nunca'));
+    const vd = d.visitDiag;
+    if (vd) {
+      const la = vd.lastAlert;
+      const skips = Object.entries(vd.skips || {}).map(([k, n]) => n + '× ' + k).join('; ');
+      ul.append(
+        diagLine('Último aviso de visita enviado', la ? ago(la.ts) + ' → ' + la.sent + ' celular(es) aceptaron' + (la.failed ? ', ' + la.failed + ' fallaron' : '') + (la.removed ? ', ' + la.removed + ' dados de baja' : '') : 'ninguno todavía'),
+        diagLine('Visitas recibidas desde el último reinicio del servidor', vd.beacons + ' (' + vd.counted + ' contaron)'),
+        diagLine('Última visita que contó', vd.lastCounted ? ago(vd.lastCounted.ts) + ' (' + vd.lastCounted.path + ')' : 'ninguna'),
+        diagLine('Visitas que no avisaron', skips || 'ninguna'));
+    }
   }
   async function enable() {
     result('');
