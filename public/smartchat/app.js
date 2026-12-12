@@ -110,7 +110,9 @@
   function renderInfo(c) {
     $('#t-name').textContent = label(c);
     $('#t-sub').textContent = c.page ? 'Página: ' + c.page : '';
-    $('#t-info').textContent = [c.email || '', c.accountEmail ? 'Cuenta: ' + c.accountEmail : 'Sin cuenta', 'Primera visita: ' + fmt(c.firstSeen), 'Última actividad: ' + fmt(c.lastSeen)].filter(Boolean).join(' · ');
+    const o = c.origin || {};
+    const from = [o.place ? ((o.flag ? o.flag + ' ' : '') + o.place) : '', o.ip ? 'IP ' + o.ip : ''].join(' · ').replace(/^( · )|( · )$/g, '');
+    $('#t-info').textContent = [from ? 'Desde: ' + from : '', c.email || '', c.accountEmail ? 'Cuenta: ' + c.accountEmail : 'Sin cuenta', 'Primera visita: ' + fmt(c.firstSeen), 'Última actividad: ' + fmt(c.lastSeen)].filter(Boolean).join(' · ');
     const mail = $('#t-mail');
     mail.hidden = !c.email; if (c.email) mail.href = 'mailto:' + c.email;
     $('#t-close').textContent = c.closed ? 'Reabrir conversación' : 'Cerrar conversación';
@@ -176,8 +178,13 @@
       ul.replaceChildren();
       $('#visits-empty').hidden = r.data.visits.length > 0;
       for (const v of r.data.visits) {
-        const meta = [v.app ? 'app' : v.os, v.country, v.referrer ? 'desde ' + v.referrer : ''].filter(Boolean).join(' · ');
-        ul.append(el('li', {}, el('strong', { text: v.path }), el('small', { text: fmt(v.ts) + (meta ? ' · ' + meta : '') })));
+        const place = v.place ? ((v.flag ? v.flag + ' ' : '') + v.place) : '';
+        const meta = [v.app ? 'app' : v.os, v.place ? '' : v.country, v.source ? 'desde ' + v.source : (v.referrer ? 'desde ' + v.referrer : 'desde Directo')].filter(Boolean).join(' · ');
+        const li = el('li', {}, el('strong', { text: v.path }));
+        if (place) li.append(el('small', { class: 'sc-place', text: place }));
+        if (v.ip) li.append(el('small', { class: 'sc-ip', text: 'IP ' + v.ip }));
+        li.append(el('small', { text: fmt(v.ts) + (meta ? ' · ' + meta : '') }));
+        ul.append(li);
       }
     }
     clearTimeout(timerVisits);

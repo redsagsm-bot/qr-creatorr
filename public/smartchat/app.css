@@ -21,6 +21,8 @@ main{max-width:720px;margin:0 auto;padding:.8rem}
 .sc-visits li{background:var(--card);border-radius:12px;padding:.6rem .8rem;box-shadow:0 1px 3px rgba(30,27,75,.08)}
 .sc-visits strong{word-break:break-all}
 .sc-visits small{display:block;color:var(--muted)}
+.sc-visits small.sc-place{color:var(--ink);font-weight:600;margin-top:.15rem}
+.sc-visits small.sc-ip{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.82rem}
 .sc-card{background:var(--card);border-radius:14px;padding:1rem;margin-bottom:.8rem;box-shadow:0 1px 3px rgba(30,27,75,.08)}
 .sc-card h2{margin:0 0 .5rem;font-size:1.05rem}
 .sc-muted{color:var(--muted);font-size:.9rem;margin:.3rem 0}
