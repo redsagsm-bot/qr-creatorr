@@ -9,7 +9,7 @@
 <link rel="manifest" href="/smartchat/manifest.webmanifest">
 <link rel="icon" href="/img/sc-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/sc-192.png">
-<link rel="stylesheet" href="/smartchat/app.css?v=1">
+<link rel="stylesheet" href="/smartchat/app.css?v=2">
 </head>
 <body>
 <header class="sc-top">
@@ -55,6 +55,139 @@
       <ul class="sc-diag" id="diag"></ul>
     </div>
   </section>
+  <section id="view-settings" class="sc-view st" aria-label="Ajustes" hidden>
+    <div class="st-screen" id="st-main">
+      <h1 class="st-title">Ajustes</h1>
+      <div class="st-profile">
+        <div class="st-avatar-wrap">
+          <button type="button" class="st-avatar" id="st-avatar-btn" aria-label="Cambiar foto de perfil">
+            <img id="st-avatar-img" alt="" hidden>
+            <span id="st-avatar-initial">G</span>
+          </button>
+          <span class="st-pencil" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+          <input type="file" id="st-avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
+        </div>
+        <strong class="st-name" id="st-name">—</strong>
+        <span class="st-email" id="st-email"></span>
+        <p class="st-msg" id="st-avatar-msg" role="status" hidden></p>
+      </div>
+
+      <div class="st-list">
+        <div class="st-row">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg></span>
+          <span class="st-txt"><b id="st-status-label">Estado actual: En línea</b><small id="st-status-sub">Los visitantes ven el punto verde «En línea».</small></span>
+          <label class="st-switch"><input type="checkbox" id="st-online" role="switch" aria-label="Estado actual en línea"><span></span></label>
+        </div>
+        <div class="st-row">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg></span>
+          <span class="st-txt"><b>Proyecto</b><small id="st-project">www.qr-generador.com</small></span>
+        </div>
+        <button type="button" class="st-row" data-st="account">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg></span>
+          <span class="st-txt"><b>Cuenta</b><small>Nombre visible y contraseña</small></span>
+          <span class="st-chev" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="st-row" data-st="notif">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6v-1l-1.7-1.7V10a5.3 5.3 0 0 0-4-5.1V4a1.3 1.3 0 0 0-2.6 0v.9A5.3 5.3 0 0 0 6.7 10v3.3L5 15v1z"/></svg></span>
+          <span class="st-txt"><b>Notificaciones</b><small>Avisos de mensajes y visitas, sonido</small></span>
+          <span class="st-chev" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="st-row" data-st="welcome">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-3 11H7v-2h10zm0-4H7V7h10z"/></svg></span>
+          <span class="st-txt"><b>Mensaje de bienvenida</b><small id="st-welcome-preview"></small></span>
+          <span class="st-chev" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="st-row" data-st="quick">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M11 21h-1l1-7H7.5c-.9 0-.3-.8-.3-.8L13 3h1l-1 7h3.5c.4 0 .7.2.5.8C12.9 17.6 11 21 11 21z"/></svg></span>
+          <span class="st-txt"><b>Respuestas rápidas</b><small id="st-quick-count"></small></span>
+          <span class="st-chev" aria-hidden="true">›</span>
+        </button>
+        <a class="st-row" href="https://www.qr-generador.com/" target="_blank" rel="noopener">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm6.9 6h-2.6a15.6 15.6 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8C10.5 6.5 11.2 5.2 12 4zM4.3 14a8 8 0 0 1 0-4h3a17 17 0 0 0 0 4zm.8 2h2.6a15.6 15.6 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm2.6-8H5.1a8 8 0 0 1 4-3.6A15.6 15.6 0 0 0 7.7 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a15 15 0 0 1 0-4h4.6a15 15 0 0 1 0 4zm.6 5.6a15.6 15.6 0 0 0 1.4-3.6h2.6a8 8 0 0 1-4 3.6zm1.8-5.6a17 17 0 0 0 0-4h3a8 8 0 0 1 0 4z"/></svg></span>
+          <span class="st-txt"><b>Visita qr-generador.com</b></span>
+        </a>
+        <button type="button" class="st-row" id="st-logout">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M17 7l-1.4 1.4 2.6 2.6H9v2h9.2l-2.6 2.6L17 17l5-5zM5 5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7v-2H5z"/></svg></span>
+          <span class="st-txt"><b>Cerrar sesión</b></span>
+          <span class="st-chev" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <p class="st-foot">El nombre y la foto se muestran a los visitantes en el chat de la página.</p>
+    </div>
+
+    <div class="st-screen" id="st-account" hidden>
+      <button type="button" class="st-back" data-st-back>‹ Ajustes</button>
+      <h2 class="st-title">Cuenta</h2>
+      <form class="st-card" id="st-name-form">
+        <label class="st-label" for="st-name-in">Nombre visible</label>
+        <input class="st-input" id="st-name-in" maxlength="40" autocomplete="nickname">
+        <p class="st-hint">Así te ven los visitantes en el chat.</p>
+        <label class="st-label" for="st-email-in">Correo</label>
+        <input class="st-input" id="st-email-in" readonly>
+        <button type="submit" class="sc-btn">Guardar nombre</button>
+        <p class="st-msg" id="st-name-msg" role="status" hidden></p>
+      </form>
+      <form class="st-card" id="st-pass-form">
+        <h3>Cambiar contraseña</h3>
+        <label class="st-label" for="st-pass-cur">Contraseña actual</label>
+        <input class="st-input" id="st-pass-cur" type="password" autocomplete="current-password">
+        <label class="st-label" for="st-pass-new">Nueva contraseña</label>
+        <input class="st-input" id="st-pass-new" type="password" autocomplete="new-password">
+        <label class="st-label" for="st-pass-new2">Repite la nueva contraseña</label>
+        <input class="st-input" id="st-pass-new2" type="password" autocomplete="new-password">
+        <button type="submit" class="sc-btn">Cambiar contraseña</button>
+        <p class="st-msg" id="st-pass-msg" role="status" hidden></p>
+      </form>
+    </div>
+
+    <div class="st-screen" id="st-notif" hidden>
+      <button type="button" class="st-back" data-st-back>‹ Ajustes</button>
+      <h2 class="st-title">Notificaciones</h2>
+      <div class="st-list">
+        <div class="st-row">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></span>
+          <span class="st-txt"><b>Avisos de mensajes nuevos</b><small>Notificación push cuando un visitante escribe</small></span>
+          <label class="st-switch"><input type="checkbox" id="st-push-chat" role="switch" aria-label="Avisos de mensajes nuevos"><span></span></label>
+        </div>
+        <div class="st-row">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 5c-5 0-9.3 3.1-11 7 1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11.5A4.5 4.5 0 1 1 16.5 12 4.5 4.5 0 0 1 12 16.5zM12 9a3 3 0 1 0 3 3 3 3 0 0 0-3-3z"/></svg></span>
+          <span class="st-txt"><b>Avisos de visitas</b><small>Notificación push cuando alguien visita la página</small></span>
+          <label class="st-switch"><input type="checkbox" id="st-push-visits" role="switch" aria-label="Avisos de visitas"><span></span></label>
+        </div>
+        <div class="st-row">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></span>
+          <span class="st-txt"><b>Sonido</b><small>Sonido en el panel cuando llega un mensaje</small></span>
+          <label class="st-switch"><input type="checkbox" id="st-sound" role="switch" aria-label="Sonido"><span></span></label>
+        </div>
+      </div>
+      <p class="st-msg" id="st-notif-msg" role="status" hidden></p>
+      <p class="st-hint st-pad">Para activar o desactivar los avisos en este celular, usa la pestaña Avisos.</p>
+    </div>
+
+    <div class="st-screen" id="st-welcome" hidden>
+      <button type="button" class="st-back" data-st-back>‹ Ajustes</button>
+      <h2 class="st-title">Mensaje de bienvenida</h2>
+      <form class="st-card" id="st-welcome-form">
+        <label class="st-label" for="st-welcome-in">Primer mensaje que ve el visitante al abrir el chat</label>
+        <textarea class="st-input" id="st-welcome-in" rows="4" maxlength="300"></textarea>
+        <button type="submit" class="sc-btn">Guardar</button>
+        <p class="st-msg" id="st-welcome-msg" role="status" hidden></p>
+      </form>
+    </div>
+
+    <div class="st-screen" id="st-quick" hidden>
+      <button type="button" class="st-back" data-st-back>‹ Ajustes</button>
+      <h2 class="st-title">Respuestas rápidas</h2>
+      <p class="st-hint st-pad">Guárdalas aquí y úsalas con el botón ⚡ al responder una conversación.</p>
+      <ul class="st-quick" id="st-quick-list"></ul>
+      <form class="st-card" id="st-quick-form">
+        <label class="st-label" for="st-quick-in">Nueva respuesta rápida</label>
+        <textarea class="st-input" id="st-quick-in" rows="3" maxlength="500" placeholder="Ej. ¡Hola! ¿En qué puedo ayudarte?"></textarea>
+        <button type="submit" class="sc-btn">Agregar</button>
+        <p class="st-msg" id="st-quick-msg" role="status" hidden></p>
+      </form>
+    </div>
+  </section>
 </main>
 
 <section id="thread" class="sc-thread" hidden aria-label="Conversación">
@@ -70,7 +203,9 @@
     <button type="button" class="sc-link danger" id="t-del">Eliminar conversación</button>
   </div>
   <div class="sc-msgs" id="t-msgs" role="log" aria-live="polite"></div>
+  <div class="sc-quick" id="t-quick" hidden></div>
   <form class="sc-reply" id="t-form">
+    <button type="button" class="sc-quick-btn" id="t-quick-btn" aria-label="Respuestas rápidas" aria-expanded="false" title="Respuestas rápidas">⚡</button>
     <textarea id="t-text" rows="1" maxlength="4000" placeholder="Escribe tu respuesta…" aria-label="Respuesta"></textarea>
     <button type="submit" class="sc-btn" id="t-send">Enviar</button>
   </form>
@@ -80,7 +215,9 @@
   <button type="button" data-tab="chat" class="is-active">Mensajes<span class="sc-badge" id="b-chat" hidden></span></button>
   <button type="button" data-tab="visits">Visitas</button>
   <button type="button" data-tab="alerts">Avisos</button>
+  <button type="button" data-tab="settings">Ajustes</button>
 </nav>
-<script src="/smartchat/app.js?v=1" defer></script>
+<script src="/smartchat/settings.js?v=2" defer></script>
+<script src="/smartchat/app.js?v=2" defer></script>
 </body>
 </html>

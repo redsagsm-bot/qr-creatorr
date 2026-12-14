@@ -49,8 +49,10 @@
     $('#view-chat').hidden = name !== 'chat';
     $('#view-visits').hidden = name !== 'visits';
     $('#view-alerts').hidden = name !== 'alerts';
+    $('#view-settings').hidden = name !== 'settings';
     if (name === 'visits') loadVisits();
     if (name === 'alerts') refreshPush();
+    if (name === 'settings' && window.SCSettings) window.SCSettings.show();
   }
   for (const b of document.querySelectorAll('.sc-tabs button')) b.addEventListener('click', () => { closeThread(); showTab(b.dataset.tab); });
 
@@ -94,7 +96,7 @@
     const r = await api('GET', '/api/admin/chat');
     if (r.ok) {
       convs = r.data.conversations;
-      if (knownLatest !== null && r.data.latestVisitorMsgId > knownLatest && !document.hidden) beep();
+      if (knownLatest !== null && r.data.latestVisitorMsgId > knownLatest && !document.hidden && !(window.SC_SETTINGS && window.SC_SETTINGS.sound === false)) beep();
       knownLatest = r.data.latestVisitorMsgId;
       setUnread(convs.reduce((n, c) => n + (c.id === active && !document.hidden ? 0 : c.unread), 0));
       if (active == null) renderList();
@@ -112,7 +114,7 @@
     $('#t-sub').textContent = c.page ? 'Página: ' + c.page : '';
     const o = c.origin || {};
     const from = [o.place ? ((o.flag ? o.flag + ' ' : '') + o.place) : '', o.ip ? 'IP ' + o.ip : ''].join(' · ').replace(/^( · )|( · )$/g, '');
-    $('#t-info').textContent = [from ? 'Desde: ' + from : '', c.email || '', c.accountEmail ? 'Cuenta: ' + c.accountEmail : 'Sin cuenta', 'Primera visita: ' + fmt(c.firstSeen), 'Última actividad: ' + fmt(c.lastSeen)].filter(Boolean).join(' · ');
+    $('#t-info').textContent = [from ? 'Desde: ' + from : '', c.email || '', c.whatsapp ? 'WhatsApp ' + c.whatsapp : '', c.accountEmail ? 'Cuenta: ' + c.accountEmail : 'Sin cuenta', 'Primera visita: ' + fmt(c.firstSeen), 'Última actividad: ' + fmt(c.lastSeen)].filter(Boolean).join(' · ');
     const mail = $('#t-mail');
     mail.hidden = !c.email; if (c.email) mail.href = 'mailto:' + c.email;
     $('#t-close').textContent = c.closed ? 'Reabrir conversación' : 'Cerrar conversación';
@@ -134,7 +136,7 @@
   async function openConv(id) {
     showTab('chat');
     active = id; lastMsgId = 0;
-    $('#thread').hidden = false; $('#t-menu').hidden = true;
+    $('#thread').hidden = false; $('#t-menu').hidden = true; toggleQuick(false);
     await loadThread(true);
     loadListSoon();
   }
@@ -144,6 +146,33 @@
     renderList();
   }
   $('#back').addEventListener('click', () => { closeThread(); loadListSoon(); });
+
+  // Respuestas rápidas (se guardan en Ajustes)
+  function renderQuick() {
+    const box = $('#t-quick');
+    const q = (window.SC_SETTINGS && window.SC_SETTINGS.quickReplies) || [];
+    box.replaceChildren();
+    if (!q.length) box.append(el('p', { class: 'sc-muted', text: 'No tienes respuestas rápidas. Agrégalas en Ajustes › Respuestas rápidas.' }));
+    for (const text of q) {
+      const b = el('button', { type: 'button', class: 'sc-quick-item', text });
+      b.addEventListener('click', () => {
+        const t = $('#t-text');
+        t.value = t.value.trim() ? t.value.replace(/\s+$/, '') + '\n' + text : text;
+        t.dispatchEvent(new Event('input'));
+        toggleQuick(false);
+        t.focus();
+      });
+      box.append(b);
+    }
+  }
+  function toggleQuick(open) {
+    const box = $('#t-quick');
+    const show = open === undefined ? box.hidden : open;
+    if (show) renderQuick();
+    box.hidden = !show;
+    $('#t-quick-btn').setAttribute('aria-expanded', String(show));
+  }
+  $('#t-quick-btn').addEventListener('click', async () => { if (window.SCSettings && !window.SC_SETTINGS) await window.SCSettings.load(); toggleQuick(); });
   $('#t-more').addEventListener('click', () => { const m = $('#t-menu'); m.hidden = !m.hidden; $('#t-more').setAttribute('aria-expanded', String(!m.hidden)); });
   $('#t-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -299,6 +328,7 @@
     if (m) openConv(Number(m[1]));
     else if (/visitas/.test(h)) { closeThread(); showTab('visits'); }
     else if (/avisos/.test(h)) { closeThread(); showTab('alerts'); }
+    else if (/ajustes/.test(h)) { closeThread(); showTab('settings'); }
   }
   window.addEventListener('hashchange', () => openFromHash(location.hash));
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'open') openFromHash(e.data.hash); });
