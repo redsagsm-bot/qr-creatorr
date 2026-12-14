@@ -250,7 +250,9 @@ test('Smart Chat: /smartchat exige sesión de administrador, redirige a su propi
   const html = await ra.text();
   assert.match(html, /<title>Smart Chat<\/title>/);
   assert.match(html, /manifest" href="\/smartchat\/manifest\.webmanifest"/);
-  assert.ok(!/QR|generador|qr-generador/i.test(html.replace(/\/img\/sc-/g, '')), 'sin marca del generador en la pantalla');
+  // Ajustes muestra a propósito el proyecto (www.qr-generador.com) y el enlace «Visita qr-generador.com», como pidió Marcos.
+  const sinProyecto = html.replace(/\/img\/sc-/g, '').replace(/www\.qr-generador\.com/g, '').replace(/Visita qr-generador\.com/g, '').replace(/https:\/\/www\.qr-generador\.com\//g, '');
+  assert.ok(!/QR|generador|qr-generador/i.test(sinProyecto), 'sin marca del generador en la pantalla');
   const nonAdmin = await fetch(base + '/smartchat/', { redirect: 'manual', headers: { cookie: n.cookieHeader() } });
   assert.equal(nonAdmin.status, 302);
   assert.equal(nonAdmin.headers.get('location'), '/smartchat/login?e=1');
