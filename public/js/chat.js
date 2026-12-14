@@ -7,7 +7,7 @@
   if (window.__qrChat) return;
   window.__qrChat = true;
 
-  var LS = { visitor: 'qr_chat_visitor', name: 'qr_chat_name', email: 'qr_chat_email', last: 'qr_chat_last' };
+  var LS = { visitor: 'qr_chat_visitor', name: 'qr_chat_name', email: 'qr_chat_email', wa: 'qr_chat_whatsapp', last: 'qr_chat_last' };
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   function newId() {
     var a = new Uint8Array(16);
@@ -17,7 +17,8 @@
   var visitor = store(LS.visitor);
   if (!/^[a-f0-9]{32}$/.test(visitor || '')) { visitor = newId(); store(LS.visitor, visitor); }
 
-  var state = { open: false, started: false, lastId: 0, unread: 0, adminOnline: false, sending: false, csrf: null, timer: null };
+  var state = { open: false, started: false, lastId: 0, unread: 0, adminOnline: true, sending: false, csrf: null, timer: null, known: false, agentName: '', agentAvatar: '', welcome: '' };
+  var DEFAULT_WELCOME = '¡Hola! ¿En qué te ayudo?';
 
   function el(tag, attrs) {
     var e = document.createElement(tag);
@@ -41,16 +42,26 @@
   var panel = el('section', { class: 'qc-panel', role: 'dialog', 'aria-label': 'Chat con soporte' });
   panel.hidden = true;
   var closeBtn = el('button', { class: 'qc-close', type: 'button', 'aria-label': 'Cerrar chat', text: '×' });
-  var head = el('header', { class: 'qc-head' }, el('div', {}, el('strong', { text: 'Chat de Generador QR' }), el('span', { class: 'qc-sub', id: 'qc-status', text: 'Escríbenos, te respondemos aquí' })), closeBtn);
+  var avatar = el('span', { class: 'qc-avatar', 'aria-hidden': 'true' });
+  avatar.hidden = true;
+  var dot = el('i', { class: 'qc-dot', 'aria-hidden': 'true' });
+  var title = el('strong', { id: 'qc-title', text: 'Chat de Generador QR' });
+  var status = el('span', { class: 'qc-sub', id: 'qc-status' }, dot, el('span', { class: 'qc-status-txt', text: '' }));
+  var head = el('header', { class: 'qc-head' }, avatar, el('div', { class: 'qc-head-txt' }, title, status), closeBtn);
   var list = el('div', { class: 'qc-list', role: 'log', 'aria-live': 'polite' });
   var note = el('p', { class: 'qc-note' });
   note.hidden = true;
   var emailRow = el('form', { class: 'qc-contact' });
   var nameIn = el('input', { type: 'text', placeholder: 'Tu nombre (opcional)', maxlength: '60', autocomplete: 'name', 'aria-label': 'Tu nombre (opcional)' });
   var emailIn = el('input', { type: 'email', placeholder: 'Tu correo (opcional)', maxlength: '120', autocomplete: 'email', 'aria-label': 'Tu correo (opcional)' });
-  emailRow.append(nameIn, emailIn);
+  var waIn = el('input', { type: 'tel', placeholder: 'Tu WhatsApp', maxlength: '25', autocomplete: 'tel', 'aria-label': 'Tu WhatsApp' });
+  waIn.hidden = true;
+  var leaveHint = el('p', { class: 'qc-leave', text: 'Déjanos tu mensaje: escribe tu nombre y tu correo o WhatsApp para poder responderte.' });
+  leaveHint.hidden = true;
+  emailRow.append(leaveHint, nameIn, emailIn, waIn);
   nameIn.value = store(LS.name) || '';
   emailIn.value = store(LS.email) || '';
+  waIn.value = store(LS.wa) || '';
   var err = el('p', { class: 'qc-err', role: 'alert' });
   err.hidden = true;
   var input = el('textarea', { rows: '1', maxlength: '1000', placeholder: 'Escribe tu mensaje…', 'aria-label': 'Mensaje' });
@@ -68,8 +79,27 @@
   }
   function greeting() {
     var g = el('div', { class: 'qc-msg qc-them' });
-    g.append(el('span', { text: '¡Hola! ¿En qué te ayudo?' }));
+    g.id = 'qc-greeting';
+    g.append(el('span', { text: state.welcome || DEFAULT_WELCOME }));
     list.append(g);
+  }
+  function applyAgent() {
+    var g = document.getElementById('qc-greeting');
+    if (g && state.welcome) g.firstChild.textContent = state.welcome;
+    title.textContent = state.agentName ? state.agentName : 'Chat de Generador QR';
+    if (state.agentAvatar) {
+      var img = avatar.querySelector('img');
+      if (!img || img.getAttribute('src') !== state.agentAvatar) { avatar.replaceChildren(el('img', { src: state.agentAvatar, alt: '' })); }
+      avatar.hidden = false;
+    } else { avatar.hidden = true; avatar.replaceChildren(); }
+  }
+  function readInfo(d) {
+    if (typeof d.online === 'boolean') state.adminOnline = d.online; else if (typeof d.adminOnline === 'boolean') state.adminOnline = d.adminOnline;
+    if (typeof d.agentName === 'string') state.agentName = d.agentName;
+    if (typeof d.agentAvatar === 'string') state.agentAvatar = d.agentAvatar;
+    if (typeof d.welcome === 'string') state.welcome = d.welcome;
+    state.known = true;
+    applyAgent();
   }
   function scrollDown() { list.scrollTop = list.scrollHeight; }
   function setBadge(n) {
@@ -78,12 +108,32 @@
     badge.textContent = n > 9 ? '9+' : String(n);
     bubble.setAttribute('aria-label', n ? 'Abrir chat (' + n + ' mensajes nuevos)' : 'Abrir chat');
   }
+  function hasContact() {
+    return !!(emailIn.value || '').trim() || waDigits(waIn.value) || !!(store(LS.email) || '') || waDigits(store(LS.wa));
+  }
+  function waDigits(v) { var d = String(v || '').replace(/\D/g, ''); return d.length >= 8 && d.length <= 15; }
+  function leaveMode() { return state.known && !state.adminOnline; }
   function updateStatus() {
     var s = $q('#qc-status');
-    s.textContent = state.adminOnline ? 'En línea' : 'Fuera de línea';
-    note.hidden = state.adminOnline;
-    note.textContent = state.adminOnline ? '' : 'Ahora no estamos en línea. Te respondemos lo antes posible: deja tu correo para poder escribirte.';
-    emailRow.hidden = state.started && !!(emailIn.value || '').trim();
+    var txt = s.querySelector('.qc-status-txt');
+    txt.textContent = !state.known ? '' : state.adminOnline ? 'En línea' : 'Desconectado';
+    s.classList.toggle('is-online', state.known && state.adminOnline);
+    s.classList.toggle('is-offline', leaveMode());
+    var leave = leaveMode();
+    note.hidden = !leave || hasContact();
+    note.textContent = leave ? 'Ahora estamos desconectados. Déjanos tu mensaje y te responderemos lo antes posible.' : '';
+    leaveHint.hidden = !leave;
+    waIn.hidden = !leave;
+    if (leave) {
+      nameIn.placeholder = 'Tu nombre'; nameIn.setAttribute('aria-label', 'Tu nombre');
+      emailIn.placeholder = 'Tu correo'; emailIn.setAttribute('aria-label', 'Tu correo');
+      // Si ya dejó sus datos, no se le vuelven a pedir.
+      emailRow.hidden = !!(store('qr_chat_left')) && hasContact();
+    } else {
+      nameIn.placeholder = 'Tu nombre (opcional)'; nameIn.setAttribute('aria-label', 'Tu nombre (opcional)');
+      emailIn.placeholder = 'Tu correo (opcional)'; emailIn.setAttribute('aria-label', 'Tu correo (opcional)');
+      emailRow.hidden = state.started && !!(emailIn.value || '').trim();
+    }
   }
   function $q(s) { return panel.querySelector(s); }
 
@@ -104,10 +154,11 @@
     var url = '/api/chat/messages?visitor=' + visitor + '&after=' + state.lastId + (state.open ? '&open=1' : '');
     fetch(url, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return;
-      state.adminOnline = !!d.adminOnline;
+      readInfo(d);
       if (d.started) state.started = true;
       if (d.name && !nameIn.value) nameIn.value = d.name;
       if (d.email && !emailIn.value) emailIn.value = d.email;
+      if (d.whatsapp && !waIn.value) waIn.value = d.whatsapp;
       if (d.messages && d.messages.length) {
         for (var i = 0; i < d.messages.length; i++) { var m = d.messages[i]; if (m.id > state.lastId) { state.lastId = m.id; if (!document.getElementById('qc-m' + m.id)) addMsg(m); } }
         if (state.open) scrollDown();
@@ -140,19 +191,32 @@
     if (state.sending) return;
     var text = input.value.trim();
     if (!text) return;
-    var name = nameIn.value.trim(), email = emailIn.value.trim();
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { showErr('Revisa tu correo: parece que no es válido.'); emailIn.focus(); return; }
+    var name = nameIn.value.trim(), email = emailIn.value.trim(), wa = waIn.value.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { showErr('Revisa tu correo: parece que no es válido.'); emailRow.hidden = false; emailIn.focus(); return; }
+    if (wa && !waDigits(wa)) { showErr('Revisa tu WhatsApp: escribe el número con lada.'); emailRow.hidden = false; waIn.focus(); return; }
+    if (leaveMode()) {
+      var savedName = name || store(LS.name) || '';
+      var contact = email || waDigits(wa) || (store(LS.email) || '') || waDigits(store(LS.wa));
+      if (!savedName || !contact) {
+        emailRow.hidden = false; store('qr_chat_left', '');
+        showErr('Ahora estamos desconectados. Escribe tu nombre y tu correo o WhatsApp para dejarnos tu mensaje.');
+        (!savedName ? nameIn : !email ? emailIn : waIn).focus();
+        return;
+      }
+    }
     showErr('');
     state.sending = true; send.disabled = true;
-    store(LS.name, name); store(LS.email, email);
-    post('/api/chat/message', { visitor: visitor, text: text, name: name, email: email, page: location.pathname }).then(function (r) {
+    if (name) store(LS.name, name); if (email) store(LS.email, email); if (wa) store(LS.wa, wa);
+    post('/api/chat/message', { visitor: visitor, text: text, name: name, email: email, whatsapp: wa, page: location.pathname }).then(function (r) {
+      if (!r.ok && r.data && r.data.needContact) { state.adminOnline = false; state.known = true; store('qr_chat_left', ''); emailRow.hidden = false; updateStatus(); }
       state.sending = false; send.disabled = false;
       if (!r.ok) { showErr(r.data.error || 'No se pudo enviar. Inténtalo de nuevo.'); return; }
       input.value = ''; input.style.height = 'auto';
       var m = r.data.message;
       if (m.id > state.lastId) state.lastId = m.id;
       addMsg(m);
-      state.started = true; state.adminOnline = !!r.data.adminOnline;
+      state.started = true; readInfo(r.data);
+      if (leaveMode() && hasContact()) store('qr_chat_left', '1');
       updateStatus(); scrollDown(); schedule();
     }).catch(function () { state.sending = false; send.disabled = false; showErr('Sin conexión. Inténtalo de nuevo.'); });
   });

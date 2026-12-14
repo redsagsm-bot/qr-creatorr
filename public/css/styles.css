@@ -351,3 +351,18 @@ html.app-mode .qc-bubble,html.app-mode .qc-panel{display:none!important}
 @media (max-width:720px){.chat-admin{grid-template-columns:1fr}}
 
 .push-row{margin-top:.8rem;gap:1.2rem}
+
+/* Chat: perfil del agente y estado (Ajustes de Smart Chat) */
+.qc-head{justify-content:flex-start}
+.qc-head-txt{flex:1;min-width:0}
+.qc-head-txt strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qc-avatar{width:40px;height:40px;border-radius:50%;overflow:hidden;flex:none;background:#fff;display:block}
+.qc-avatar[hidden]{display:none}
+.qc-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.qc-sub{display:flex;align-items:center;gap:.35rem}
+.qc-dot{width:8px;height:8px;border-radius:50%;background:#cbd5e1;display:inline-block}
+.qc-sub.is-online .qc-dot{background:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.35)}
+.qc-sub.is-offline .qc-dot{background:#94a3b8}
+.qc-contact{flex-wrap:wrap}
+.qc-leave{flex-basis:100%;margin:0 0 .1rem;font-size:.85rem;color:#334155}
+.qc-leave[hidden],.qc-contact input[hidden]{display:none}

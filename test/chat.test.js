@@ -40,11 +40,11 @@ test('el visitante envía un mensaje y el administrador lo ve, responde y el vis
   const poll0 = await v.req('GET', '/api/chat/messages?visitor=' + V);
   assert.equal(poll0.status, 200);
   assert.equal(poll0.data.started, false);
-  assert.equal(poll0.data.adminOnline, false);
+  assert.equal(poll0.data.adminOnline, true); // estado por defecto: En línea (interruptor de Ajustes)
   const s = await v.req('POST', '/api/chat/message', { visitor: V, text: '  Hola, necesito ayuda  ', name: 'Ana', email: 'Ana@Example.com', page: '/precios' });
   assert.equal(s.status, 201, JSON.stringify(s.data));
   assert.equal(s.data.message.body, 'Hola, necesito ayuda');
-  assert.equal(s.data.adminOnline, false);
+  assert.equal(s.data.adminOnline, true);
 
   const admin = await user('jefa-chat@example.com');
   const list = await admin.req('GET', '/api/admin/chat');
@@ -57,7 +57,7 @@ test('el visitante envía un mensaje y el administrador lo ve, responde y el vis
   assert.equal(c.unread, 1);
   assert.equal(c.preview, 'Hola, necesito ayuda');
 
-  // ahora el visitante ve al administrador en línea
+  // el estado ya no depende de si el panel está abierto
   assert.equal((await v.req('GET', '/api/chat/messages?visitor=' + V)).data.adminOnline, true);
 
   const th = await admin.req('GET', '/api/admin/chat/' + c.id);
