@@ -21,6 +21,7 @@ const FREE = require('./lib/free');
 const SEO = require('./lib/seo');
 const LK = require('./lib/links');
 const CHAT = require('./lib/chat');
+const CHATSET = require('./lib/chatsettings');
 const PUSH = require('./lib/push');
 const GEO = require('./lib/geo');
 
@@ -468,7 +469,10 @@ const chatMsgLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_MSG_
 const chatIpLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_IP_LIMIT) || 40, windowMs: 60 * 60e3 });   // por IP
 const chatNewLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_NEW_LIMIT) || 8, windowMs: 60 * 60e3 }); // conversaciones nuevas por IP
 const chatPollLimiter = A.createRateLimiter({ limit: 1500, windowMs: 10 * 60e3 });
-const chatOnline = () => CHAT.adminOnline(getSetting, db);
+const chatset = CHATSET.create(db, getSetting, setSetting);
+// Estado que ven los visitantes: el interruptor "Estado actual" de Ajustes en Smart Chat (antes dependía de si el panel estaba abierto).
+const chatOnline = () => chatset.online();
+const chatInfo = () => chatset.publicInfo();
 
 async function chatApi(req, res, pathname, url, method) {
   const ip = A.clientIp(req);
@@ -478,13 +482,13 @@ async function chatApi(req, res, pathname, url, method) {
     const visitor = url.searchParams.get('visitor');
     if (!CHAT.validVisitor(visitor)) return json(res, 400, { error: 'Solicitud inválida.' });
     const conv = CHAT.getByVisitor(db, visitor);
-    if (!conv) return json(res, 200, { messages: [], unread: 0, adminOnline: chatOnline(), started: false });
+    if (!conv) return json(res, 200, Object.assign({ messages: [], unread: 0, started: false }, chatInfo()));
     const after = Number(url.searchParams.get('after')) || 0;
     const msgs = CHAT.messages(db, conv.id, after);
     const unread = conv.unread_visitor || 0;
     if (url.searchParams.get('open') === '1' && unread) db.prepare('UPDATE chat_conversations SET unread_visitor = 0 WHERE id = ?').run(conv.id);
     db.prepare('UPDATE chat_conversations SET last_seen = ? WHERE id = ?').run(Date.now(), conv.id);
-    return json(res, 200, { messages: msgs, unread: url.searchParams.get('open') === '1' ? 0 : unread, adminOnline: chatOnline(), started: true, name: conv.name || '', email: conv.email || '' });
+    return json(res, 200, Object.assign({ messages: msgs, unread: url.searchParams.get('open') === '1' ? 0 : unread, started: true, name: conv.name || '', email: conv.email || '', whatsapp: conv.whatsapp || '' }, chatInfo()));
   }
   if (pathname === '/api/chat/message' && method === 'POST') {
     const b = await readJson(req, 8192);
@@ -500,7 +504,13 @@ async function chatApi(req, res, pathname, url, method) {
     const existing = CHAT.getByVisitor(db, b.visitor);
     if (!existing && !chatNewLimiter.check('cn:' + ip)) return json(res, 429, { error: 'Demasiadas conversaciones nuevas desde tu red. Inténtalo más tarde.' });
     const user = A.sessionUser(db, req);
-    const conv = CHAT.touch(db, { visitor: b.visitor, name: b.name, email: b.email, page: b.page, ua: req.headers['user-agent'], ipH: FREE.ipHash(SECRET, ip), userId: user ? user.id : null });
+    // Desconectado: modo "deja tu mensaje". Hace falta el nombre y un correo o WhatsApp para poder responderle.
+    if (!chatOnline()) {
+      const hasName = !!(CHAT.cleanName(b.name) || (existing && existing.name));
+      const hasContact = !!(CHAT.cleanEmail(b.email) || CHAT.cleanWhatsapp(b.whatsapp) || (existing && (existing.email || existing.whatsapp)));
+      if (!hasName || !hasContact) return json(res, 400, { error: 'Ahora estamos desconectados. Escribe tu nombre y tu correo o WhatsApp para dejarnos tu mensaje.', needContact: true, online: false });
+    }
+    const conv = CHAT.touch(db, { visitor: b.visitor, name: b.name, email: b.email, whatsapp: b.whatsapp, page: b.page, ua: req.headers['user-agent'], ipH: FREE.ipHash(SECRET, ip), userId: user ? user.id : null });
     if (CHAT.countMessages(db, conv.id) >= CHAT.MAX_MESSAGES_PER_CONV) return json(res, 400, { error: 'Esta conversación llegó a su límite de mensajes.' });
     if (!existing) chatNewLimiter.hit('cn:' + ip);
     chatIpLimiter.hit('ci:' + ip); chatMsgLimiter.hit('cv:' + b.visitor);
@@ -508,7 +518,7 @@ async function chatApi(req, res, pathname, url, method) {
     NOTIF.noteChatOrigin(conv.id, GEO.normalizeIp(ip));
     const fresh = CHAT.getForAdmin(db, conv.id) || conv;
     NOTIF.notifyChat(Object.assign({}, conv, { origin: NOTIF.chatOrigin(fresh) }), text).catch(() => {});
-    return json(res, 201, { message: msg, adminOnline: chatOnline() });
+    return json(res, 201, Object.assign({ message: msg }, chatInfo()));
   }
   if (pathname === '/api/chat/profile' && method === 'POST') {
     const b = await readJson(req, 4096);
@@ -518,7 +528,8 @@ async function chatApi(req, res, pathname, url, method) {
     if (b.email && !CHAT.cleanEmail(b.email)) return json(res, 400, { error: 'Escribe un correo válido.' });
     if (!CHAT.getByVisitor(db, b.visitor)) return json(res, 404, { error: 'Primero envía un mensaje.' });
     const user = A.sessionUser(db, req);
-    CHAT.touch(db, { visitor: b.visitor, name: b.name, email: b.email, page: b.page, ua: req.headers['user-agent'], userId: user ? user.id : null });
+    if (b.whatsapp && !CHAT.cleanWhatsapp(b.whatsapp)) return json(res, 400, { error: 'Escribe un número de WhatsApp válido.' });
+    CHAT.touch(db, { visitor: b.visitor, name: b.name, email: b.email, whatsapp: b.whatsapp, page: b.page, ua: req.headers['user-agent'], userId: user ? user.id : null });
     return json(res, 200, { ok: true });
   }
   return json(res, 404, { error: 'No encontrado' });
@@ -923,6 +934,16 @@ async function api(req, res, pathname, url) {
       const r = await NOTIF.sendTest();
       return json(res, 200, r);
     }
+    // Ajustes del chat (pestaña Ajustes de Smart Chat)
+    if (pathname === '/api/admin/chat-settings' && method === 'GET') {
+      return json(res, 200, Object.assign(chatset.adminInfo(), { email: admin.email, push: NOTIF.settings(), project: 'www.qr-generador.com' }));
+    }
+    if (pathname === '/api/admin/chat-settings' && (method === 'POST' || method === 'PUT')) {
+      const b = await readJson(req, 400 * 1024);
+      const err = chatset.update(b);
+      if (err) return json(res, 400, { error: err });
+      return json(res, 200, Object.assign(chatset.adminInfo(), { email: admin.email, push: NOTIF.settings(), project: 'www.qr-generador.com' }));
+    }
     if (pathname === '/api/admin/summary' && method === 'GET') return json(res, 200, ADM.summary(db));
     if (pathname === '/api/admin/users' && method === 'GET') return json(res, 200, { users: ADM.listUsers(db, url.searchParams.get('q') || '') });
     if (pathname === '/api/admin/payments' && method === 'GET') return json(res, 200, await ADM.recentPayments(db, stripe));
@@ -1133,6 +1154,13 @@ async function handler(req, res) {
   if (req.method === 'GET' || req.method === 'HEAD') {
     const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
     if (APEX_REDIRECTS.has(reqHost)) return redirect(res, 'https://www.' + reqHost + (req.url || '/'), 301);
+  }
+
+  // Foto del agente del chat (Ajustes de Smart Chat), visible para los visitantes en el widget.
+  if (pathname === '/chat/avatar' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const av = chatset.avatar();
+    if (!av) return send(res, 404, 'Sin foto', 'text/plain; charset=utf-8');
+    return send(res, 200, av.buf, av.type, { 'Cache-Control': 'public, max-age=300' });
   }
 
   if (pathname.startsWith('/api/')) {
