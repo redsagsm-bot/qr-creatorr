@@ -24,6 +24,7 @@ const CHAT = require('./lib/chat');
 const CHATSET = require('./lib/chatsettings');
 const PUSH = require('./lib/push');
 const GEO = require('./lib/geo');
+const REDSA = require('./lib/redsa-proxy');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -475,7 +476,8 @@ const chatOnline = () => chatset.online();
 const chatInfo = () => chatset.publicInfo();
 
 async function chatApi(req, res, pathname, url, method) {
-  const ip = A.clientIp(req);
+  // Con el secreto del proxy, los límites y la ubicación usan la IP del visitante, no la del servidor de redsaseo.com.
+  const ip = REDSA.limitIp(req, A.clientIp(req));
   if (pathname === '/api/chat/messages' && method === 'GET') {
     if (!chatPollLimiter.check('cp:' + ip)) return json(res, 429, { error: 'Demasiadas consultas.' });
     chatPollLimiter.hit('cp:' + ip);
@@ -554,28 +556,45 @@ async function visitApi(req, res) {
   const skip = (why) => { NOTIF.noteSkip(why); return done(); };
   if (!/^application\/json/i.test(String(req.headers['content-type'] || '')) || !sameOrigin(req)) return done();
   NOTIF.noteBeacon();
-  const ip = A.clientIp(req);
+  // Sin secreto válido se ignora X-Redsa-Visitor-Ip y el tope sigue siendo por la IP de la conexión.
+  const ip = REDSA.limitIp(req, A.clientIp(req));
   if (!visitIpLimiter.check('v:' + ip)) return skip('demasiadas visitas desde la misma IP');
   visitIpLimiter.hit('v:' + ip);
   let b; try { b = await readJson(req, 2048); } catch { return done(); }
   const ua = String(req.headers['user-agent'] || '');
   if (PUSH.isBotUa(ua) || !req.headers['accept-language']) return skip('parece un bot (no cuenta)');
-  let p = String(b.path || '');
-  if (p.length > 1) p = p.replace(/\/+$/, '');
-  if (!/^\/[A-Za-z0-9\-_/.]{0,99}$/.test(p) || PUSH.NOISE_PATH.test(p) || !KNOWN_PUBLIC_PATHS().has(p)) return skip('ruta no válida');
+  const fromRedsa = String(b.site || '') === REDSA.SITE;
+  const trusted = REDSA.trustedSite(req);
+  let p;
+  if (fromRedsa || trusted) {
+    // Un aviso de redsaseo.com nunca se guarda como visita del generador: o lleva sitio y secreto, o se descarta.
+    if (!fromRedsa || !trusted) return skip('proxy no autorizado');
+    p = REDSA.visitPath(b.path);
+    if (!p) return skip('ruta no válida');
+  } else {
+    p = String(b.path || '');
+    if (p.length > 1) p = p.replace(/\/+$/, '');
+    if (!/^\/[A-Za-z0-9\-_/.]{0,99}$/.test(p) || PUSH.NOISE_PATH.test(p) || !KNOWN_PUBLIC_PATHS().has(p)) return skip('ruta no válida');
+  }
   const user = A.sessionUser(db, req);
   if (user && ADM.isAdmin(user)) return skip('visita tuya (sesión de administrador)');
   const ipH = FREE.ipHash(SECRET, ip);
   if (NOTIF.isAdminIp(ipH)) return skip('visita desde tu propia red (IP del administrador)');
   let ref = ''; try { ref = String(b.ref || '').toLowerCase().replace(/^www\./, '').slice(0, 80); if (!/^[a-z0-9.-]*$/.test(ref)) ref = ''; } catch { ref = ''; }
   if (ref && ref.endsWith('qr-generador.com')) ref = '';
+  if (fromRedsa && (ref === 'redsaseo.com' || ref.endsWith('.redsaseo.com'))) ref = '';
+  const vidRaw = /^[a-f0-9]{32}$/.test(String(b.vid || '')) ? String(b.vid) : '';
+  if (fromRedsa && vidRaw) {
+    if (!visitIpLimiter.check('vid:' + vidRaw)) return skip('demasiadas visitas del mismo visitante');
+    visitIpLimiter.hit('vid:' + vidRaw);
+  }
   // IP real detrás del proxy de Railway (X-Real-IP / X-Forwarded-For) y ubicación aproximada con la base local.
   const cip = GEO.normalizeIp(ip);
   const geo = GEO.lookup(cip) || {};
   const v = { path: p, country: PUSH.countryFromHeaders(req.headers), os: PUSH.osFromUa(ua), app: b.app ? 1 : 0, referrer: ref,
     ip: GEO.isPublicIp(cip) || /^[\da-f.:]+$/i.test(cip) ? cip.slice(0, 64) : null, city: geo.city || null, region: geo.region || null, cc: geo.country || null };
   NOTIF.recordVisit(v);
-  const vid = /^[a-f0-9]{32}$/.test(String(b.vid || '')) ? 'v:' + b.vid : null;
+  const vid = vidRaw ? 'v:' + vidRaw : null;
   NOTIF.notifyVisit(v, [vid, 'i:' + ipH].filter(Boolean));
   return done();
 }
@@ -908,6 +927,7 @@ async function api(req, res, pathname, url) {
     if (!admin) return json(res, 401, { error: 'Inicia sesión.' });
     if (!ADM.isAdmin(admin)) return json(res, 404, { error: 'No encontrado' });
 
+    // La IP del administrador es la de la conexión. X-Redsa-Visitor-Ip no se usa en /api/admin ni en /smartchat.
     NOTIF.noteAdminIp(FREE.ipHash(SECRET, A.clientIp(req)));
     if (pathname === '/api/admin/push' && method === 'GET') {
       return json(res, 200, { supported: NOTIF.available(), publicKey: NOTIF.publicKey, devices: NOTIF.countSubscriptions(), deviceList: NOTIF.deviceList(), settings: NOTIF.settings(), stats: NOTIF.visitStats(), visitDiag: NOTIF.visitDiag() });
