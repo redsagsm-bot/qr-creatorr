@@ -222,6 +222,25 @@ test('chat propio: /js/chat.js en las páginas públicas (no en /admin ni offlin
   assert.equal(r.status, 200);
 });
 
+function runAds({ appMode = false, appClass = false } = {}) {
+  const appended = [];
+  const ctx = {
+    QR_APP_MODE: appMode,
+    document: {
+      readyState: 'complete',
+      documentElement: { classList: { contains: (c) => appClass && c === 'app-mode' } },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: (tag) => ({ tag, async: false, src: '', crossOrigin: '' }),
+      head: { appendChild: (el) => appended.push(el) },
+      addEventListener: () => {},
+    },
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'ads.js'), 'utf8'), ctx);
+  return appended;
+}
+
 test('AdSense: la etiqueta sale de index.html a /js/ads.js, que no la carga en modo app; meta google-adsense-account en las páginas públicas', async () => {
   const fs2 = require('node:fs');
   const pub = (f) => fs2.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
@@ -232,10 +251,19 @@ test('AdSense: la etiqueta sale de index.html a /js/ads.js, que no la carga en m
   const js = pub('js/ads.js');
   assert.match(js, /if \(appMode\)/);
   assert.match(js, /window\.QR_APP_MODE \|\| document\.documentElement\.classList\.contains\('app-mode'\)/);
-  assert.match(js, /adsbygoogle\.js\?client=ca-pub-2396343201941892/);
+  assert.match(js, /adsbygoogle\.js\?client=ca-pub-9999537323613489/);
+  assert.match(js, /s\.async = true/);
+  assert.match(js, /s\.crossOrigin = 'anonymous'/);
   assert.equal((await fetch(base + '/js/ads.js')).status, 200);
-  for (const p of [...SEO.PAGES.map((x) => x.path), '/acortador', '/precios', '/login', '/registro', '/terminos', '/privacidad']) {
-    assert.match(await (await fetch(base + p)).text(), /<meta name="google-adsense-account" content="ca-pub-2396343201941892">/, p);
+  const web = runAds();
+  assert.equal(web.length, 1);
+  assert.equal(web[0].async, true);
+  assert.equal(web[0].crossOrigin, 'anonymous');
+  assert.equal(web[0].src, 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9999537323613489');
+  assert.equal(runAds({ appMode: true }).length, 0);
+  assert.equal(runAds({ appClass: true }).length, 0);
+  for (const p of [...SEO.PAGES.map((x) => x.path), '/acortador', '/precios', '/login', '/registro', '/terminos', '/privacidad', '/cuenta', '/panel', '/recuperar', '/restablecer', '/no-existe']) {
+    assert.match(await (await fetch(base + p)).text(), /<meta name="google-adsense-account" content="ca-pub-9999537323613489">/, p);
   }
   assert.match(pub('css/styles.css'), /html\.app-mode ins\.adsbygoogle/);
 });
