@@ -140,6 +140,14 @@ const PAGES = {
   '/recuperar': 'recuperar.html',
   '/restablecer': 'restablecer.html',
   '/acortador': 'acortador.html',
+  '/contacto': 'contacto.html',
+  '/acerca': 'acerca.html',
+  '/guias': 'guias.html',
+  '/guias/menus-restaurante': 'guias/menus-restaurante.html',
+  '/guias/wifi-negocios': 'guias/wifi-negocios.html',
+  '/guias/whatsapp-ventas': 'guias/whatsapp-ventas.html',
+  '/guias/impresion-y-errores': 'guias/impresion-y-errores.html',
+  '/guias/seguridad-qr': 'guias/seguridad-qr.html',
 };
 
 function serveHtml(req, res, file, status = 200, seoPage = null) {
@@ -1245,14 +1253,20 @@ async function handler(req, res) {
     return serveFile(res, 'admin.html');
   }
   if (PAGES[pathname]) return serveHtml(req, res, PAGES[pathname]);
-  const mHtml = /^\/([a-z-]+)\.html$/.exec(pathname);
-  if (mHtml && PAGES['/' + mHtml[1]]) return redirect(res, '/' + mHtml[1], 301);
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    const trimmed = pathname.replace(/\/+$/, '');
+    if (PAGES[trimmed] || SEO.BY_PATH.has(trimmed)) return redirect(res, trimmed, 301);
+  }
+  if (pathname.endsWith('.html')) {
+    const clean = pathname.slice(0, -5);
+    if (PAGES[clean]) return redirect(res, clean, 301);
+  }
   if (pathname === '/robots.txt') {
     return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /panel\nDisallow: /cuenta\nDisallow: /admin\nDisallow: /smartchat\nDisallow: /r/\nDisallow: /api/\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n', 'text/plain; charset=utf-8');
   }
   if (pathname === '/sitemap.xml') {
     const base = baseUrl(req);
-    const urls = [['/', '1.0'], ...SEO.LANDINGS.map((l) => [l.path, '0.8']), ['/acortador', '0.8'], ['/precios', '0.8'], ['/terminos', '0.3'], ['/privacidad', '0.3']];
+    const urls = [['/', '1.0'], ...SEO.LANDINGS.map((l) => [l.path, '0.8']), ['/acortador', '0.8'], ['/precios', '0.8'], ['/guias', '0.7'], ['/guias/menus-restaurante', '0.6'], ['/guias/wifi-negocios', '0.6'], ['/guias/whatsapp-ventas', '0.6'], ['/guias/impresion-y-errores', '0.6'], ['/guias/seguridad-qr', '0.6'], ['/contacto', '0.4'], ['/acerca', '0.4'], ['/terminos', '0.3'], ['/privacidad', '0.3']];
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(([p, pr]) => `  <url>\n    <loc>${base}${p}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>${pr}</priority>\n  </url>`).join('\n') + '\n</urlset>\n';
     return send(res, 200, xml, 'application/xml; charset=utf-8');
   }

@@ -262,7 +262,7 @@ test('AdSense: la etiqueta sale de index.html a /js/ads.js, que no la carga en m
   assert.equal(web[0].src, 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9999537323613489');
   assert.equal(runAds({ appMode: true }).length, 0);
   assert.equal(runAds({ appClass: true }).length, 0);
-  for (const p of [...SEO.PAGES.map((x) => x.path), '/acortador', '/precios', '/login', '/registro', '/terminos', '/privacidad', '/cuenta', '/panel', '/recuperar', '/restablecer', '/no-existe']) {
+  for (const p of [...SEO.PAGES.map((x) => x.path), '/acortador', '/precios', '/login', '/registro', '/terminos', '/privacidad', '/cuenta', '/panel', '/recuperar', '/restablecer', '/contacto', '/acerca', '/guias', '/no-existe']) {
     assert.match(await (await fetch(base + p)).text(), /<meta name="google-adsense-account" content="ca-pub-9999537323613489">/, p);
   }
   assert.match(pub('css/styles.css'), /html\.app-mode ins\.adsbygoogle/);
