@@ -20,6 +20,9 @@
 <meta property="og:image" content="/img/og-image.png">
 <meta name="theme-color" content="#0b5fff">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/styles.css">
 <script src="/js/ads.js" defer></script>
 </head>
@@ -30,12 +33,17 @@
       <img src="/favicon.svg" alt="" width="32" height="32">
       <span>Generador <strong>QR</strong></span>
     </a>
-    <nav aria-label="Secciones">
-      <a href="/">Crear QR</a>
+    <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bars" aria-hidden="true"></span>
+      <span class="sr-only">Menú</span>
+    </button>
+    <nav id="site-nav" aria-label="Secciones">
+      <a href="/">Generador</a>
       <a href="/acortador">Acortador</a>
       <a href="/guias">Guías</a>
       <a href="/precios">Precios</a>
-      <a href="/login" data-nav-auth>Iniciar sesión</a>
+      <a href="/login" data-nav-auth>Entrar</a>
+      <a href="/registro" class="nav-cta" data-nav-register>Crear cuenta</a>
     </nav>
   </div>
 </header>
@@ -66,9 +74,44 @@
 <p class="hint">Última actualización: diciembre de 2026.</p>
 </main>
 <footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="32" height="32">
+        <span>Generador <strong>QR</strong></span>
+      </a>
+      <p>Crea códigos QR en tu navegador, acorta links y, con Pro, usa códigos dinámicos con estadísticas. Operado por eSIMGO.MX en México.</p>
+    </div>
+    <nav aria-label="Tipos de código QR">
+      <h2>Tipos de QR</h2>
+      <a href="/qr-para-link">URL o texto</a>
+      <a href="/qr-whatsapp">WhatsApp</a>
+      <a href="/qr-wifi">WiFi</a>
+      <a href="/qr-tarjeta-contacto">Contacto</a>
+      <a href="/qr-menu-restaurante">Menú de restaurante</a>
+      <a href="/qr-ubicacion">Ubicación</a>
+    </nav>
+    <nav aria-label="Guías">
+      <h2>Guías</h2>
+      <a href="/guias">Todas las guías</a>
+      <a href="/guias/menus-restaurante">Menús de restaurante</a>
+      <a href="/guias/wifi-negocios">WiFi en negocios</a>
+      <a href="/guias/whatsapp-ventas">WhatsApp y ventas</a>
+      <a href="/guias/impresion-y-errores">Impresión y errores</a>
+      <a href="/guias/seguridad-qr">Seguridad al escanear</a>
+    </nav>
+    <nav class="footer-links" aria-label="Legal y confianza">
+      <h2>Legal y confianza</h2>
+      <a href="/acortador">Acortador de links</a>
+      <a href="/precios">Precios</a>
+      <a href="/contacto">Contacto</a>
+      <a href="/acerca">Acerca de</a>
+      <a href="/privacidad">Privacidad</a>
+      <a href="/terminos">Términos</a>
+    </nav>
+  </div>
   <div class="wrap footer-inner">
-    <p>© <span data-year>2026</span> Generador QR.</p>
-    <p class="footer-links"><a href="/guias">Guías</a> · <a href="/acortador">Acortador de links</a> · <a href="/precios">Precios</a> · <a href="/contacto">Contacto</a> · <a href="/acerca">Acerca de</a> · <a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></p>
+        <p>© <span data-year>2026</span> Generador QR.</p>
     <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
   </div>
 </footer>
