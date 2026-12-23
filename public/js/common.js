@@ -81,7 +81,32 @@ window.QRCommon = (function () {
     } catch { /* se queda el texto por defecto */ }
   }
 
+  function setupNav() {
+    const toggle = document.getElementById('nav-toggle');
+    const nav = document.getElementById('site-nav');
+    if (!toggle || !nav) return;
+    const close = () => {
+      nav.classList.remove('is-open');
+      toggle.setAttribute('aria-expanded', 'false');
+    };
+    toggle.addEventListener('click', () => {
+      const open = !nav.classList.contains('is-open');
+      nav.classList.toggle('is-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+    });
+    nav.querySelectorAll('a').forEach((a) => a.addEventListener('click', close));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    document.addEventListener('click', (e) => {
+      if (!nav.classList.contains('is-open')) return;
+      if (nav.contains(e.target) || toggle.contains(e.target)) return;
+      close();
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    setupNav();
+    const customize = document.querySelector('details.customize');
+    if (customize && window.matchMedia('(min-width: 900px)').matches) customize.open = true;
     updateNav();
     fillFreeLimit();
     fillPrices();

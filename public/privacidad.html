@@ -9,12 +9,22 @@
 <script src="/js/appmode.js"></script>
 <script src="/js/chat.js" defer></script>
 <title>Aviso de privacidad | Generador QR</title>
-<meta name="description" content="Aviso de privacidad de Generador QR: qué datos tratamos, por qué, cómo los protegemos y cómo ejercer tus derechos. Tus códigos QR se generan en tu navegador.">
+<meta name="description" content="Aviso de privacidad de Generador QR: datos de cuenta, cookies, Google AdSense, anuncios de terceros y cómo ejercer tus derechos. Operado por eSIMGO.MX.">
 <meta name="robots" content="index, follow">
-<link rel="canonical" href="/">
+<link rel="canonical" href="/privacidad">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_MX">
+<meta property="og:site_name" content="Generador QR">
+<meta property="og:title" content="Aviso de privacidad | Generador QR">
+<meta property="og:description" content="Qué datos trata Generador QR, cómo usamos cookies y cómo Google AdSense puede usar datos en sitios asociados.">
+<meta property="og:image" content="/img/og-image.png">
 <meta name="theme-color" content="#0b5fff">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/styles.css">
+<script src="/js/ads.js" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -23,18 +33,26 @@
       <img src="/favicon.svg" alt="" width="32" height="32">
       <span>Generador <strong>QR</strong></span>
     </a>
-    <nav aria-label="Secciones">
-      <a href="/">Crear QR</a>
+    <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bars" aria-hidden="true"></span>
+      <span class="sr-only">Menú</span>
+    </button>
+    <nav id="site-nav" aria-label="Secciones">
+      <a href="/">Generador</a>
       <a href="/acortador">Acortador</a>
+      <a href="/guias">Guías</a>
       <a href="/precios">Precios</a>
-      <a href="/login" data-nav-auth>Iniciar sesión</a>
+      <a href="/login" data-nav-auth>Entrar</a>
+      <a href="/registro" class="nav-cta" data-nav-register>Crear cuenta</a>
     </nav>
   </div>
 </header>
 <main class="wrap legal">
 
 <h1>Aviso de privacidad</h1>
-<p>En Generador QR (operado por eSIMGO.MX) cuidamos tus datos.</p>
+<p>En Generador QR (operado por eSIMGO.MX, a cargo de Marcos Hernández Jiménez) cuidamos tus datos. Este aviso explica qué información tratamos, para qué y cómo puedes contactarnos.</p>
+<h2>Responsable</h2>
+<p>El responsable es Marcos Hernández Jiménez, con nombre comercial eSIMGO.MX, domicilio en Avenida 5 No. 505, Col. Valles de Anáhuac, Nuevo Laredo, Tamaulipas, C.P. 88123. Contacto: <a href="mailto:ventas@esimgo.mx">ventas@esimgo.mx</a>, WhatsApp <a href="https://wa.me/523314143995" rel="noopener">+52 33 1414 3995</a> o la página de <a href="/contacto">contacto</a>.</p>
 <h2>Generador gratuito</h2>
 <p>Los códigos QR estáticos se generan en tu navegador. Lo que escribes y los logos que subes no se envían a nuestros servidores, salvo que decidas guardarlos en tu panel.</p>
 <h2>Datos de tu cuenta</h2>
@@ -52,18 +70,60 @@
 <h2>Visitas al sitio y chat</h2>
 <p>Para saber cómo se usa el sitio, cuando abres una página registramos la página visitada, la fecha, el sitio desde el que llegaste, el sistema operativo y la <strong>dirección IP</strong>, junto con la ciudad, el estado y el país aproximados que corresponden a esa IP. La ubicación se obtiene con una base de datos local, sin enviar la IP a otros servicios. El mismo dato se registra cuando escribes en el chat del sitio. Esta información solo la ve el administrador, se usa para conocer el origen de las visitas y se borra automáticamente a los 90 días.</p>
 <h2>Cookies</h2>
-<p>Usamos cookies necesarias para mantener tu sesión iniciada y proteger los formularios contra ataques (CSRF). No usamos cookies de rastreo propias.</p>
+<p>Usamos cookies propias necesarias para mantener tu sesión iniciada, recordar el uso de códigos gratis y proteger los formularios contra ataques (CSRF). También guardamos en tu navegador (localStorage) si ya cerraste el aviso de cookies y, si usas el chat, datos mínimos para continuar la conversación.</p>
+<p>No usamos cookies propias para armar un perfil publicitario. Eso no significa que el sitio esté libre de cookies de terceros: cuando se muestran anuncios, Google y otros proveedores pueden instalar o leer cookies y usar identificadores del dispositivo.</p>
+<h2>Google AdSense y anuncios de terceros</h2>
+<p>Este sitio puede mostrar anuncios de Google AdSense. Google, como proveedor externo, utiliza cookies para mostrar anuncios según tus visitas anteriores a este y a otros sitios. El uso de cookies publicitarias permite a Google y a sus socios mostrar anuncios basados en tus visitas a este sitio y/o a otros sitios de Internet.</p>
+<p>Google y sus socios pueden usar datos de sitios asociados, como este, para ofrecer, medir y personalizar anuncios. Cómo usa Google la información de sitios o apps que utilizan sus servicios se explica en <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Cómo utiliza Google la información de sitios o aplicaciones que utilizan nuestros servicios</a>.</p>
+<p>Puedes inhabilitar la publicidad personalizada en <a href="https://adssettings.google.com/" rel="noopener">Configuración de anuncios de Google</a>. También puedes consultar <a href="https://www.aboutads.info/" rel="noopener">aboutads.info</a> para opciones de otros proveedores. Si desactivas la personalización, es posible que sigas viendo anuncios, pero menos adaptados a tus intereses.</p>
+<p>En el plan Pro el panel indica que la cuenta queda sin anuncios. En el modo aplicación de Android no cargamos anuncios.</p>
 <h2>Tus derechos</h2>
-<p>Puedes pedir acceso, corrección o eliminación de tus datos desde <a href="https://www.esimgo.mx" rel="noopener">esimgo.mx</a>. Al eliminar tu cuenta se borran tus códigos guardados y sus estadísticas.</p>
+<p>Puedes pedir acceso, corrección o eliminación de tus datos por <a href="/contacto">contacto</a>, al correo <a href="mailto:ventas@esimgo.mx">ventas@esimgo.mx</a> o en <a href="https://www.esimgo.mx" rel="noopener">esimgo.mx</a>. Al eliminar tu cuenta se borran tus códigos guardados y sus estadísticas.</p>
 <p class="hint">Última actualización: diciembre de 2026.</p>
 </main>
 <footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="32" height="32">
+        <span>Generador <strong>QR</strong></span>
+      </a>
+      <p>Crea códigos QR en tu navegador, acorta links y, con Pro, usa códigos dinámicos con estadísticas. Operado por eSIMGO.MX en México.</p>
+    </div>
+    <nav aria-label="Tipos de código QR">
+      <h2>Tipos de QR</h2>
+      <a href="/qr-para-link">URL o texto</a>
+      <a href="/qr-whatsapp">WhatsApp</a>
+      <a href="/qr-wifi">WiFi</a>
+      <a href="/qr-tarjeta-contacto">Contacto</a>
+      <a href="/qr-menu-restaurante">Menú de restaurante</a>
+      <a href="/qr-ubicacion">Ubicación</a>
+    </nav>
+    <nav aria-label="Guías">
+      <h2>Guías</h2>
+      <a href="/guias">Todas las guías</a>
+      <a href="/guias/menus-restaurante">Menús de restaurante</a>
+      <a href="/guias/wifi-negocios">WiFi en negocios</a>
+      <a href="/guias/whatsapp-ventas">WhatsApp y ventas</a>
+      <a href="/guias/impresion-y-errores">Impresión y errores</a>
+      <a href="/guias/seguridad-qr">Seguridad al escanear</a>
+    </nav>
+    <nav class="footer-links" aria-label="Legal y confianza">
+      <h2>Legal y confianza</h2>
+      <a href="/acortador">Acortador de links</a>
+      <a href="/precios">Precios</a>
+      <a href="/contacto">Contacto</a>
+      <a href="/acerca">Acerca de</a>
+      <a href="/privacidad">Privacidad</a>
+      <a href="/terminos">Términos</a>
+    </nav>
+  </div>
   <div class="wrap footer-inner">
-    <p>© <span data-year>2026</span> Generador QR.</p>
-    <p class="footer-links"><a href="/acortador">Acortador de links</a> · <a href="/precios">Precios</a> · <a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></p>
+        <p>© <span data-year>2026</span> Generador QR.</p>
     <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
   </div>
 </footer>
 <script src="/js/common.js" defer></script>
+<script src="/js/cookies.js" defer></script>
 </body>
 </html>

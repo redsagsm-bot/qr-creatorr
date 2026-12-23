@@ -11,6 +11,9 @@
 <meta name="theme-color" content="#111827">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/img/admin-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body>
@@ -20,8 +23,12 @@
       <img src="/favicon.svg" alt="" width="32" height="32">
       <span>Generador <strong>QR</strong></span>
     </a>
-    <nav aria-label="Secciones">
-      <a href="/">Crear QR</a>
+    <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bars" aria-hidden="true"></span>
+      <span class="sr-only">Menú</span>
+    </button>
+    <nav id="site-nav" aria-label="Secciones">
+      <a href="/">Generador</a>
       <a href="/panel">Mi panel</a>
       <a href="/admin" aria-current="page">Admin</a>
       <a href="#mensajes" id="nav-chat">Mensajes<span class="nav-badge" id="nav-unread" hidden></span></a>

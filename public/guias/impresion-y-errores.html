@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="DX_Ks2KCBn0yDeANL4KUP21V_7mAkaKlkVgqYsp3ap0" />
+<meta name="google-adsense-account" content="ca-pub-9999537323613489">
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/js/appmode.js"></script>
+<script src="/js/chat.js" defer></script>
+<title>Tamaños de impresión y corrección de errores en códigos QR</title>
+<meta name="description" content="Guía de impresión de códigos QR: tamaño mínimo, margen, contraste, PNG o SVG y cuándo usar corrección de errores M, Q o H, incluso si el código lleva logo.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="/guias/impresion-y-errores">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="es_MX">
+<meta property="og:site_name" content="Generador QR">
+<meta property="og:title" content="Tamaños de impresión y corrección de errores en códigos QR">
+<meta property="og:description" content="Medidas, contraste y niveles de corrección para que un QR impreso se lea a la primera.">
+<meta property="og:image" content="/img/og-image.png">
+<meta name="theme-color" content="#0b5fff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+<script src="/js/ads.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      <span>Generador <strong>QR</strong></span>
+    </a>
+    <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bars" aria-hidden="true"></span>
+      <span class="sr-only">Menú</span>
+    </button>
+    <nav id="site-nav" aria-label="Secciones">
+      <a href="/">Generador</a>
+      <a href="/acortador">Acortador</a>
+      <a href="/guias">Guías</a>
+      <a href="/precios">Precios</a>
+      <a href="/login" data-nav-auth>Entrar</a>
+      <a href="/registro" class="nav-cta" data-nav-register>Crear cuenta</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap legal article">
+<p class="crumb"><a href="/guias">Guías</a> · Impresión y errores</p>
+<h1>Tamaños de impresión y nivel de corrección de errores</h1>
+<p>Un código QR puede verse nítido en pantalla y fallar en papel. La cámara necesita contraste, un margen libre y suficientes módulos (los cuadritos del código) para reconstruir el mensaje aunque una parte se manche o se doble.</p>
+
+<h2>Tamaño mínimo según la distancia</h2>
+<p>Como regla práctica, un QR que se escanea de cerca (tarjeta, mesa, mostrador) debe medir al menos 2 × 2 cm. En una mesa de restaurante, 3 × 3 cm da más holgura. En un cartel que se lee a uno o dos metros, agrándalo: una referencia útil es que el lado del código sea más o menos la distancia de lectura dividida entre 10. Un cartel leído a 2 metros pide un código de unos 20 cm de lado.</p>
+<p>Estas medidas asumen un código no demasiado denso. Si metes una URL muy larga o una vCard con muchos campos, el dibujo tiene más módulos y conviene imprimirlo más grande.</p>
+
+<h2>Margen, contraste y fondo</h2>
+<p>Deja una zona clara alrededor del código, el llamado margen o “quiet zone”. Sin ese borde, muchas cámaras no encuentran dónde empieza el QR. En el generador, el margen “Normal” es un buen punto de partida.</p>
+<p>Usa código oscuro sobre fondo claro. Evita invertirlo (claro sobre oscuro) salvo que hayas probado varios teléfonos. No pongas el QR encima de una foto, un degradado fuerte o un color de marca demasiado parecido al fondo.</p>
+
+<h2>PNG o SVG</h2>
+<p>PNG sirve para redes, presentaciones y pruebas caseras. Elige 1024 px o más si vas a imprimir. SVG es vectorial: la imprenta puede agrandarlo sin pixelar, y es la opción correcta para lonas, menús y empaques.</p>
+<p>No reescales un PNG pequeño en el programa de diseño hasta volverlo borroso. Si solo tienes un PNG chico, vuelve a descargar el código en un tamaño mayor.</p>
+
+<h2>Qué significa la corrección de errores</h2>
+<p>Los niveles L, M, Q y H indican cuánto daño puede sufrir el código y seguir leyéndose. Más corrección hace el dibujo más denso.</p>
+<ul>
+  <li><strong>L (baja):</strong> códigos grandes, limpios y en pantalla. Poco margen ante manchas.</li>
+  <li><strong>M (media):</strong> el valor por defecto de este generador. Sirve para la mayoría de impresos cuidados.</li>
+  <li><strong>Q (alta):</strong> útil si el material se va a maltratar un poco o se imprimirá en superficies no perfectas.</li>
+  <li><strong>H (muy alta):</strong> la que usamos cuando pones un logo en el centro, porque el logo tapa módulos y el código necesita recuperar esa información.</li>
+</ul>
+<p>Subir a H “por si acaso” no siempre ayuda: el código se vuelve más denso y, si lo imprimes pequeño, puede leerse peor. Elige el nivel según el uso y luego prueba.</p>
+
+<h2>Logo en el centro</h2>
+<p>Un logo sencillo y no demasiado grande funciona. Si cubre demasiado, ni el nivel H salva la lectura. Deja activada la opción de quitar puntos detrás del logo y prueba el resultado en un celular de gama media, no solo en el teléfono más nuevo del equipo.</p>
+
+<h2>Prueba antes de tirar el tiraje</h2>
+<ol>
+  <li>Imprime una pieza al tamaño real.</li>
+  <li>Escanéala con dos celulares, a la distancia real de uso.</li>
+  <li>Prueba con poca luz y con el material ya pegado, no solo sobre el escritorio.</li>
+  <li>Confirma que abre el destino correcto, no solo que “detecta un QR”.</li>
+</ol>
+<p>Cuando el archivo esté listo, genéralo en el <a href="/">inicio</a> o en la página del tipo que necesites. Si el código irá en un menú o en un local, combina esta guía con <a href="/guias/menus-restaurante">menús</a> y <a href="/guias/wifi-negocios">WiFi</a>.</p>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="32" height="32">
+        <span>Generador <strong>QR</strong></span>
+      </a>
+      <p>Crea códigos QR en tu navegador, acorta links y, con Pro, usa códigos dinámicos con estadísticas. Operado por eSIMGO.MX en México.</p>
+    </div>
+    <nav aria-label="Tipos de código QR">
+      <h2>Tipos de QR</h2>
+      <a href="/qr-para-link">URL o texto</a>
+      <a href="/qr-whatsapp">WhatsApp</a>
+      <a href="/qr-wifi">WiFi</a>
+      <a href="/qr-tarjeta-contacto">Contacto</a>
+      <a href="/qr-menu-restaurante">Menú de restaurante</a>
+      <a href="/qr-ubicacion">Ubicación</a>
+    </nav>
+    <nav aria-label="Guías">
+      <h2>Guías</h2>
+      <a href="/guias">Todas las guías</a>
+      <a href="/guias/menus-restaurante">Menús de restaurante</a>
+      <a href="/guias/wifi-negocios">WiFi en negocios</a>
+      <a href="/guias/whatsapp-ventas">WhatsApp y ventas</a>
+      <a href="/guias/impresion-y-errores">Impresión y errores</a>
+      <a href="/guias/seguridad-qr">Seguridad al escanear</a>
+    </nav>
+    <nav class="footer-links" aria-label="Legal y confianza">
+      <h2>Legal y confianza</h2>
+      <a href="/acortador">Acortador de links</a>
+      <a href="/precios">Precios</a>
+      <a href="/contacto">Contacto</a>
+      <a href="/acerca">Acerca de</a>
+      <a href="/privacidad">Privacidad</a>
+      <a href="/terminos">Términos</a>
+    </nav>
+  </div>
+  <div class="wrap footer-inner">
+        <p>© <span data-year>2026</span> Generador QR.</p>
+    <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
+  </div>
+</footer>
+<script src="/js/common.js" defer></script>
+<script src="/js/cookies.js" defer></script>
+</body>
+</html>

@@ -69,7 +69,7 @@ test('cada página SEO tiene título, descripción, canonical a www, H1 único, 
 
 test('sitemap incluye home, landings y páginas legales con URLs de www; robots apunta al sitemap', async () => {
   const sm = (await get('/sitemap.xml')).body;
-  for (const p of ['/', ...SEO.LANDINGS.map((l) => l.path), '/precios', '/terminos', '/privacidad']) {
+  for (const p of ['/', ...SEO.LANDINGS.map((l) => l.path), '/precios', '/terminos', '/privacidad', '/contacto', '/acerca', '/guias', '/guias/menus-restaurante', '/guias/wifi-negocios', '/guias/whatsapp-ventas', '/guias/impresion-y-errores', '/guias/seguridad-qr']) {
     assert.ok(sm.includes('<loc>https://www.qr-generador.com' + p + '</loc>'), p);
   }
   assert.ok(!sm.includes('/panel') && !sm.includes('/admin') && !sm.includes('/login'));
@@ -85,7 +85,7 @@ test('páginas privadas: noindex; 404 real; /api y /r con X-Robots-Tag noindex',
   assert.match(nf.body, /noindex/);
   assert.match((await get('/api/config')).headers['x-robots-tag'] || '', /noindex/);
   assert.match((await get('/r/zzzzzz')).headers['x-robots-tag'] || '', /noindex/);
-  for (const p of ['/terminos', '/privacidad']) assert.match((await get(p)).body, /<meta name="description" content="[^"]{60,}/, p);
+  for (const p of ['/terminos', '/privacidad', '/contacto', '/acerca', '/guias']) assert.match((await get(p)).body, /<meta name="description" content="[^"]{60,}/, p);
 });
 
 test('railway.app: las páginas hacen 301 al dominio público; /api, /r y /health no', async () => {

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="DX_Ks2KCBn0yDeANL4KUP21V_7mAkaKlkVgqYsp3ap0" />
+<meta name="google-adsense-account" content="ca-pub-9999537323613489">
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/js/appmode.js"></script>
+<script src="/js/chat.js" defer></script>
+<title>Contacto y soporte | Generador QR</title>
+<meta name="description" content="Contacta al equipo de Generador QR, operado por eSIMGO.MX en México. Escríbenos por WhatsApp, correo, el chat del sitio o el formulario de soporte.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="/contacto">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_MX">
+<meta property="og:site_name" content="Generador QR">
+<meta property="og:title" content="Contacto y soporte | Generador QR">
+<meta property="og:description" content="Habla con el equipo de Generador QR: WhatsApp, correo, chat del sitio y formulario de eSIMGO.MX.">
+<meta property="og:image" content="/img/og-image.png">
+<meta name="theme-color" content="#0b5fff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+<script src="/js/ads.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      <span>Generador <strong>QR</strong></span>
+    </a>
+    <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bars" aria-hidden="true"></span>
+      <span class="sr-only">Menú</span>
+    </button>
+    <nav id="site-nav" aria-label="Secciones">
+      <a href="/">Generador</a>
+      <a href="/acortador">Acortador</a>
+      <a href="/guias">Guías</a>
+      <a href="/precios">Precios</a>
+      <a href="/login" data-nav-auth>Entrar</a>
+      <a href="/registro" class="nav-cta" data-nav-register>Crear cuenta</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap contact-page legal">
+<h1>Contacto</h1>
+<p>Generador QR (qr-generador.com) es un servicio operado por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a> en México. Si tienes una duda sobre el generador, tu cuenta, un pago o un código QR, usa cualquiera de estos canales.</p>
+
+<div class="contact-layout">
+<aside class="contact-aside">
+<h2>Canales de atención</h2>
+<ul class="contact-list">
+  <li><strong>WhatsApp:</strong> <a href="https://wa.me/523314143995" rel="noopener">+52 33 1414 3995</a></li>
+  <li><strong>Correo:</strong> <a href="mailto:ventas@esimgo.mx">ventas@esimgo.mx</a></li>
+  <li><strong>Formulario de eSIMGO.MX:</strong> <a href="https://www.esimgo.mx/contacto.html" rel="noopener">esimgo.mx/contacto.html</a></li>
+  <li><strong>Chat del sitio:</strong> usa el botón de chat abajo a la derecha. Si no hay nadie en línea, deja tu nombre y tu correo o WhatsApp.</li>
+</ul>
+<p>Horario de atención: lunes a sábado, de 9:00 a 19:00, hora del centro de México.</p>
+<p>Responsable: Marcos Hernández Jiménez, con nombre comercial eSIMGO.MX. Domicilio: Avenida 5 No. 505, Col. Valles de Anáhuac, Nuevo Laredo, Tamaulipas, C.P. 88123. RFC: HEJM800306DK1.</p>
+</aside>
+<div>
+<h2>Envíanos un mensaje</h2>
+<p>Completa el formulario. Al enviarlo se abre WhatsApp con tu texto listo; también puedes mandarlo por correo.</p>
+<form id="contact-form" class="contact-form" novalidate>
+  <label class="field">Nombre
+    <input type="text" id="c-name" name="name" maxlength="80" autocomplete="name" required>
+  </label>
+  <label class="field">Correo
+    <input type="email" id="c-email" name="email" maxlength="120" autocomplete="email" required>
+  </label>
+  <label class="field">Tema
+    <select id="c-topic" name="topic">
+      <option value="Generador de códigos QR">Generador de códigos QR</option>
+      <option value="Cuenta o panel">Cuenta o panel</option>
+      <option value="Plan Pro o pagos">Plan Pro o pagos</option>
+      <option value="Acortador de links">Acortador de links</option>
+      <option value="Privacidad o datos personales">Privacidad o datos personales</option>
+      <option value="Otro">Otro</option>
+    </select>
+  </label>
+  <label class="field">Mensaje
+    <textarea id="c-message" name="message" maxlength="1500" required></textarea>
+  </label>
+  <div class="contact-actions">
+    <button type="submit" class="btn primary">Enviar por WhatsApp</button>
+    <button type="button" class="btn" id="contact-mail">Enviar por correo</button>
+  </div>
+  <p class="notice err" id="contact-msg" role="status" hidden></p>
+</form>
+</div>
+</div>
+
+<h2>Qué incluir en tu mensaje</h2>
+<ul>
+  <li>Si el problema es de una cuenta, el correo con el que te registraste.</li>
+  <li>Si es un pago, la fecha aproximada y el plan (mensual, trimestral o anual).</li>
+  <li>Si un QR no se lee, una foto del código impreso y el tipo de celular con el que lo pruebas.</li>
+</ul>
+<p>También puedes leer <a href="/acerca">quiénes somos</a>, las <a href="/guias">guías de códigos QR</a> y el <a href="/privacidad">aviso de privacidad</a>.</p>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="32" height="32">
+        <span>Generador <strong>QR</strong></span>
+      </a>
+      <p>Crea códigos QR en tu navegador, acorta links y, con Pro, usa códigos dinámicos con estadísticas. Operado por eSIMGO.MX en México.</p>
+    </div>
+    <nav aria-label="Tipos de código QR">
+      <h2>Tipos de QR</h2>
+      <a href="/qr-para-link">URL o texto</a>
+      <a href="/qr-whatsapp">WhatsApp</a>
+      <a href="/qr-wifi">WiFi</a>
+      <a href="/qr-tarjeta-contacto">Contacto</a>
+      <a href="/qr-menu-restaurante">Menú de restaurante</a>
+      <a href="/qr-ubicacion">Ubicación</a>
+    </nav>
+    <nav aria-label="Guías">
+      <h2>Guías</h2>
+      <a href="/guias">Todas las guías</a>
+      <a href="/guias/menus-restaurante">Menús de restaurante</a>
+      <a href="/guias/wifi-negocios">WiFi en negocios</a>
+      <a href="/guias/whatsapp-ventas">WhatsApp y ventas</a>
+      <a href="/guias/impresion-y-errores">Impresión y errores</a>
+      <a href="/guias/seguridad-qr">Seguridad al escanear</a>
+    </nav>
+    <nav class="footer-links" aria-label="Legal y confianza">
+      <h2>Legal y confianza</h2>
+      <a href="/acortador">Acortador de links</a>
+      <a href="/precios">Precios</a>
+      <a href="/contacto">Contacto</a>
+      <a href="/acerca">Acerca de</a>
+      <a href="/privacidad">Privacidad</a>
+      <a href="/terminos">Términos</a>
+    </nav>
+  </div>
+  <div class="wrap footer-inner">
+        <p>© <span data-year>2026</span> Generador QR.</p>
+    <p>Hecho por <a href="https://www.esimgo.mx" rel="noopener">eSIMGO.MX</a></p>
+  </div>
+</footer>
+<script src="/js/common.js" defer></script>
+<script src="/js/cookies.js" defer></script>
+<script src="/js/contacto.js" defer></script>
+</body>
+</html>
