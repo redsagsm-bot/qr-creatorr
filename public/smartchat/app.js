@@ -54,7 +54,7 @@
     if (name === 'alerts') refreshPush();
     if (name === 'settings' && window.SCSettings) window.SCSettings.show();
   }
-  for (const b of document.querySelectorAll('.sc-tabs button')) b.addEventListener('click', () => { closeThread(); showTab(b.dataset.tab); });
+  for (const b of document.querySelectorAll('.sc-tabs button')) b.addEventListener('click', () => { if (window.SCDetails) window.SCDetails.close(); closeThread(); showTab(b.dataset.tab); });
 
   // ---- Sonido y contador
   let audioCtx = null;
@@ -89,7 +89,9 @@
         el('small', { text: c.preview || '' }),
         el('small', { text: fmt(c.lastMsgAt) + (c.closed ? ' · cerrada' : '') + (c.accountEmail ? ' · con cuenta' : '') }));
       b.addEventListener('click', () => openConv(c.id));
-      box.append(b);
+      const info = el('button', { type: 'button', class: 'sc-conv-info', 'aria-label': 'Detalles de ' + label(c), text: 'ⓘ' });
+      info.addEventListener('click', (e) => { e.stopPropagation(); openDetails({ conversationId: c.id, visitorId: c.visitorId }); });
+      box.append(el('div', { class: 'sc-conv-wrap' }, b, info));
     }
   }
   async function loadList() {
@@ -145,7 +147,13 @@
     $('#thread').hidden = true;
     renderList();
   }
+  function openDetails(opts) {
+    if (!window.SCDetails) return;
+    window.SCDetails.open(opts || {});
+  }
   $('#back').addEventListener('click', () => { closeThread(); loadListSoon(); });
+  $('#t-details').addEventListener('click', () => { if (active != null) openDetails({ conversationId: active }); });
+  $('#t-details-menu').addEventListener('click', () => { $('#t-menu').hidden = true; if (active != null) openDetails({ conversationId: active }); });
 
   // Respuestas rápidas (se guardan en Ajustes)
   function renderQuick() {
@@ -209,10 +217,15 @@
       for (const v of r.data.visits) {
         const place = v.place ? ((v.flag ? v.flag + ' ' : '') + v.place) : '';
         const meta = [v.app ? 'app' : v.os, v.place ? '' : v.country, v.source ? 'desde ' + v.source : (v.referrer ? 'desde ' + v.referrer : 'desde Directo')].filter(Boolean).join(' · ');
-        const li = el('li', {}, el('strong', { text: v.path }));
+        const li = el('li', v.visitorId ? { class: 'is-link', role: 'button', tabindex: '0' } : {}, el('strong', { text: v.path }));
         if (place) li.append(el('small', { class: 'sc-place', text: place }));
         if (v.ip) li.append(el('small', { class: 'sc-ip', text: 'IP ' + v.ip }));
-        li.append(el('small', { text: fmt(v.ts) + (meta ? ' · ' + meta : '') }));
+        li.append(el('small', { text: fmt(v.ts) + (meta ? ' · ' + meta : '') + (v.visitorId ? ' · Detalles' : '') }));
+        if (v.visitorId) {
+          const openV = () => openDetails({ visitorId: v.visitorId });
+          li.addEventListener('click', openV);
+          li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openV(); } });
+        }
         ul.append(li);
       }
     }

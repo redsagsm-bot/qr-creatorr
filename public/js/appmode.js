@@ -29,18 +29,20 @@
     var vp = location.pathname;
     if (!/^\/(admin|api|r)(\/|$)/.test(vp) && !sessionStorage.getItem('qr_visit_sent')) {
       sessionStorage.setItem('qr_visit_sent', '1');
-      var vid = null;
+      var vid = null, chatVid = null;
       try { vid = localStorage.getItem('qr_vid'); } catch (e) { vid = null; }
+      try { chatVid = localStorage.getItem('qr_chat_visitor'); } catch (e) { chatVid = null; }
+      if (/^[a-f0-9]{32}$/.test(chatVid || '')) vid = chatVid;
       if (!/^[a-f0-9]{32}$/.test(vid || '')) {
         var ab = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(ab);
         vid = Array.prototype.map.call(ab, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
-        try { localStorage.setItem('qr_vid', vid); } catch (e) { /* sin almacenamiento */ }
       }
+      try { localStorage.setItem('qr_vid', vid); localStorage.setItem('qr_chat_visitor', vid); } catch (e) { /* sin almacenamiento */ }
       var ref = '';
       try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) { ref = ''; }
       var sendVisit = function () {
         setTimeout(function () {
-          fetch('/api/visit', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: vp, vid: vid, app: on ? 1 : 0, ref: ref }) }).catch(function () {});
+          fetch('/api/visit', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: vp, vid: vid, app: on ? 1 : 0, ref: ref, title: String(document.title || '').slice(0, 160) }) }).catch(function () {});
         }, 1500);
       };
       if (document.readyState === 'complete') sendVisit(); else window.addEventListener('load', sendVisit);
