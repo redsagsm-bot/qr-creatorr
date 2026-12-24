@@ -9,7 +9,7 @@
 <link rel="manifest" href="/smartchat/manifest.webmanifest">
 <link rel="icon" href="/img/sc-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/sc-192.png">
-<link rel="stylesheet" href="/smartchat/app.css?v=3">
+<link rel="stylesheet" href="/smartchat/app.css?v=4">
 </head>
 <body>
 <header class="sc-top">
@@ -241,12 +241,13 @@
 
 <nav class="sc-tabs" aria-label="Secciones">
   <button type="button" data-tab="chat" class="is-active">Mensajes<span class="sc-badge" id="b-chat" hidden></span></button>
-  <button type="button" data-tab="visits">Visitas</button>
+  <button type="button" data-tab="visits">Visitas<span class="sc-badge" id="b-visits" hidden></span></button>
   <button type="button" data-tab="alerts">Avisos</button>
   <button type="button" data-tab="settings">Ajustes</button>
 </nav>
 <script src="/smartchat/settings.js?v=3" defer></script>
-<script src="/smartchat/details.js?v=2" defer></script>
-<script src="/smartchat/app.js?v=3" defer></script>
+<div class="sc-toast" id="sc-toast" hidden role="status" aria-live="polite"></div>
+<script src="/smartchat/details.js?v=3" defer></script>
+<script src="/smartchat/app.js?v=4" defer></script>
 </body>
 </html>

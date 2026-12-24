@@ -576,6 +576,9 @@ async function chatApi(req, res, pathname, url, method) {
 
 // ---------------------------------------------------------------- Visitas (aviso al administrador)
 const visitIpLimiter = A.createRateLimiter({ limit: Number(process.env.VISIT_IP_LIMIT) || 60, windowMs: 60 * 60e3 });
+const DOWNLOAD_DEDUPE_MS = 10e3;
+const downloadSeen = new Map(); // IP + ruta de descarga -> última vez aceptada
+const sseClients = new Set();
 const KNOWN_PUBLIC_PATHS = () => new Set(['/', ...Object.keys(PAGES).filter((p) => !['/panel', '/cuenta', '/restablecer'].includes(p)), ...SEO.BY_PATH.keys()]);
 function sameOrigin(req) {
   const origin = req.headers.origin;
@@ -586,6 +589,51 @@ function sameOrigin(req) {
   let pubHost = null; try { pubHost = pub ? new URL(pub).host : null; } catch { /* sin PUBLIC_URL */ }
   return o === host || o === pubHost;
 }
+function pruneDownloadSeen(now) {
+  if (downloadSeen.size < 500) return;
+  for (const [k, t] of downloadSeen) if (now - t > DOWNLOAD_DEDUPE_MS) downloadSeen.delete(k);
+}
+function livePayload(v) {
+  const download = PUSH.isDownload(v);
+  return {
+    kind: download ? 'download' : 'visit',
+    event: download ? 'download' : '',
+    path: v.path,
+    title: v.title || (download ? 'Descarga del plugin' : ''),
+    version: v.version || '',
+    host: v.host || '',
+    ip: v.ip || '',
+    city: v.city || '',
+    region: v.region || '',
+    cc: v.cc || '',
+    visitorId: v.visitorId || '',
+    label: download ? (v.title || 'Descarga del plugin') : v.path,
+    alertTitle: download ? 'Descarga del plugin' : 'Nueva visita',
+    body: download ? PUSH.downloadBody(v) : PUSH.visitBody(v),
+    ts: Date.now(),
+  };
+}
+function sseBroadcast(event, data) {
+  const payload = 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n';
+  for (const client of sseClients) {
+    try { client.write(payload); } catch { sseClients.delete(client); }
+  }
+}
+function sseAttach(req, res) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write('event: ready\ndata: {"ok":true}\n\n');
+  sseClients.add(res);
+  const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* cerrado */ } }, 25000);
+  if (ping.unref) ping.unref();
+  const drop = () => { clearInterval(ping); sseClients.delete(res); };
+  req.on('close', drop);
+  res.on('close', drop);
+}
 // Baliza que manda el JavaScript de cada página (/js/appmode.js). Los bots casi nunca ejecutan JS; además se filtran por
 // User-Agent, idioma, ruta y sesión de administrador. Siempre responde 204 para no dar pistas.
 async function visitApi(req, res) {
@@ -595,15 +643,34 @@ async function visitApi(req, res) {
   NOTIF.noteBeacon();
   // Sin secreto válido se ignora X-Redsa-Visitor-Ip y el tope sigue siendo por la IP de la conexión.
   const ip = REDSA.limitIp(req, A.clientIp(req));
-  if (!visitIpLimiter.check('v:' + ip)) return skip('demasiadas visitas desde la misma IP');
-  visitIpLimiter.hit('v:' + ip);
   let b; try { b = await readJson(req, 2048); } catch { return done(); }
+  const isDownload = String(b.event || '') === 'download';
+  // Las descargas no usan el tope horario de visitas: un clic en Descargar llega segundos después de abrir /.
+  if (!isDownload) {
+    if (!visitIpLimiter.check('v:' + ip)) return skip('demasiadas visitas desde la misma IP');
+    visitIpLimiter.hit('v:' + ip);
+  }
   const ua = String(req.headers['user-agent'] || '');
   if (PUSH.isBotUa(ua) || !req.headers['accept-language']) return skip('parece un bot (no cuenta)');
   const fromRedsa = String(b.site || '') === REDSA.SITE;
   const trusted = REDSA.trustedSite(req);
   let p;
-  if (fromRedsa || trusted) {
+  let title = '';
+  let version = '';
+  if (isDownload) {
+    // Solo el proxy de confianza puede avisar de una descarga del plugin.
+    if (!fromRedsa || !trusted) return skip('proxy no autorizado');
+    p = REDSA.downloadPath(b.path);
+    if (!p) return skip('ruta no válida');
+    version = REDSA.cleanVersion(b.version);
+    title = REDSA.downloadTitle(b.title, version);
+    const key = ip + '|' + p;
+    const now = Date.now();
+    const prev = downloadSeen.get(key);
+    if (prev && now - prev < DOWNLOAD_DEDUPE_MS) return skip('descarga repetida hace menos de 10 s');
+    downloadSeen.set(key, now);
+    pruneDownloadSeen(now);
+  } else if (fromRedsa || trusted) {
     // Un aviso de redsaseo.com nunca se guarda como visita del generador: o lleva sitio y secreto, o se descarta.
     if (!fromRedsa || !trusted) return skip('proxy no autorizado');
     p = REDSA.visitPath(b.path);
@@ -621,7 +688,7 @@ async function visitApi(req, res) {
   if (ref && ref.endsWith('qr-generador.com')) ref = '';
   if (fromRedsa && (ref === 'redsaseo.com' || ref.endsWith('.redsaseo.com'))) ref = '';
   const vidRaw = /^[a-f0-9]{32}$/.test(String(b.vid || '')) ? String(b.vid) : '';
-  if (fromRedsa && vidRaw) {
+  if (!isDownload && fromRedsa && vidRaw) {
     if (!visitIpLimiter.check('vid:' + vidRaw)) return skip('demasiadas visitas del mismo visitante');
     visitIpLimiter.hit('vid:' + vidRaw);
   }
@@ -630,17 +697,24 @@ async function visitApi(req, res) {
   const geo = GEO.lookup(cip) || {};
   const v = { path: p, country: PUSH.countryFromHeaders(req.headers), os: PUSH.osFromUa(ua), app: b.app ? 1 : 0, referrer: ref,
     ip: GEO.isPublicIp(cip) || /^[\da-f.:]+$/i.test(cip) ? cip.slice(0, 64) : null, city: geo.city || null, region: geo.region || null, cc: geo.country || null,
-    visitorId: vidRaw || null };
+    visitorId: vidRaw || null, event: isDownload ? 'download' : '', title: isDownload ? title : (b.title ? String(b.title).slice(0, 160) : ''),
+    version: isDownload ? version : '', host: fromRedsa ? REDSA.SITE : '' };
   NOTIF.recordVisit(v);
   if (vidRaw) {
     let host = fromRedsa ? REDSA.SITE : '';
     if (!host) { try { host = new URL(billing.publicUrl() || '').host; } catch { host = ''; } }
     if (!host) host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().split(':')[0];
     const url = fromRedsa ? ('https://' + p) : ((host ? 'https://' + host : '') + p);
-    CHAT.recordPageView(db, { visitor: vidRaw, path: p, url, title: b.title, host, ua, ip: v.ip, city: v.city, region: v.region, cc: v.cc });
+    CHAT.recordPageView(db, { visitor: vidRaw, path: p, url, title: isDownload ? title : b.title, host, ua, ip: v.ip, city: v.city, region: v.region, cc: v.cc, dedupeMs: isDownload ? DOWNLOAD_DEDUPE_MS : undefined });
   }
-  const vid = vidRaw ? 'v:' + vidRaw : null;
-  NOTIF.notifyVisit(v, [vid, 'i:' + ipH].filter(Boolean));
+  const live = livePayload(v);
+  sseBroadcast(isDownload ? 'download' : 'visit', live);
+  if (isDownload) {
+    NOTIF.notifyDownload(v);
+  } else {
+    const vid = vidRaw ? 'v:' + vidRaw : null;
+    NOTIF.notifyVisit(v, [vid, 'i:' + ipH].filter(Boolean));
+  }
   return done();
 }
 
@@ -978,6 +1052,7 @@ async function api(req, res, pathname, url) {
       return json(res, 200, { supported: NOTIF.available(), publicKey: NOTIF.publicKey, devices: NOTIF.countSubscriptions(), deviceList: NOTIF.deviceList(), settings: NOTIF.settings(), stats: NOTIF.visitStats(), visitDiag: NOTIF.visitDiag() });
     }
     if (pathname === '/api/admin/visits' && method === 'GET') return json(res, 200, { stats: NOTIF.visitStats(), visits: NOTIF.recentVisits(100) });
+    if (pathname === '/api/admin/events' && method === 'GET') return sseAttach(req, res);
     if (pathname === '/api/admin/push/subscribe' && method === 'POST') {
       const b = await readJson(req, 4096);
       if (!NOTIF.addSubscription(b.subscription, { userId: admin.id, ua: req.headers['user-agent'] })) return json(res, 400, { error: 'Suscripción inválida.' });
@@ -1374,6 +1449,10 @@ async function handler(req, res) {
 }
 
 const server = http.createServer((req, res) => { handler(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* cerrado */ } }); });
+server.on('close', () => {
+  for (const client of sseClients) { try { client.end(); } catch { /* ya cerrado */ } }
+  sseClients.clear();
+});
 
 let billingInfo = null;
 if (require.main === module) {
