@@ -75,6 +75,14 @@ test('el secreto se compara en tiempo constante y no vale si falta, es corto o n
   assert.equal(REDSA.visitPath('/terminos.html'), 'www.redsaseo.com/terminos.html');
   assert.equal(REDSA.visitPath('/'), 'www.redsaseo.com/');
   assert.equal(REDSA.visitPath('/precios'), '');
+  assert.equal(REDSA.downloadPath('/descargas/redsa-seo.zip'), 'www.redsaseo.com/descargas/redsa-seo.zip');
+  assert.equal(REDSA.downloadPath('/descargas/../secreto.zip'), '');
+  assert.equal(REDSA.downloadPath('/precios'), '');
+  assert.equal(REDSA.cleanVersion('2.7.3'), '2.7.3');
+  assert.equal(REDSA.cleanVersion('2.7.3; DROP'), '');
+  assert.equal(REDSA.downloadTitle('Descarga REDSA SEO v2.7.3', '2.7.3'), 'Descarga REDSA SEO v2.7.3');
+  assert.equal(REDSA.downloadTitle('', '2.7.3'), 'Descarga REDSA SEO v2.7.3');
+  assert.equal(REDSA.downloadTitle('<script>', ''), 'Descarga del plugin');
   const prev = process.env.SMART_CHAT_PROXY_SECRET;
   try {
     delete process.env.SMART_CHAT_PROXY_SECRET;

@@ -160,6 +160,12 @@ button.sc-drow{cursor:pointer}
 .sc-conv-wrap .sc-conv{flex:1}
 .sc-conv-info{border:0;background:var(--card);border-radius:14px;padding:0 .7rem;box-shadow:0 1px 3px rgba(30,27,75,.08);cursor:pointer;color:var(--brand);font-size:1.15rem}
 .sc-visits li.is-link{cursor:pointer}
+.sc-visits li.is-download{border-left:4px solid var(--brand2)}
+.sc-visits li.is-download strong{color:var(--brand2)}
+.sc-pages li.is-download strong{color:#be185d}
+.sc-toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;max-width:min(420px,calc(100% - 1.5rem));background:var(--dark);color:#fff;border-radius:14px;padding:.75rem 1rem;box-shadow:0 8px 24px rgba(10,10,46,.28);font-size:.92rem}
+.sc-toast b{display:block;margin-bottom:.15rem}
+.sc-toast small{display:block;opacity:.85}
 .sc-details-btn{font-size:1.15rem}
 @media (min-width:800px){
   .sc-details{left:50%;right:auto;width:min(720px,100%);transform:translateX(-50%);box-shadow:0 0 0 100vmax rgba(10,10,46,.28)}

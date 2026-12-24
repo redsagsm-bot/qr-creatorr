@@ -128,7 +128,8 @@
     const ul = el('ul', { class: 'sc-pages' });
     for (const p of pages) {
       const url = p.url || p.path || '';
-      const li = el('li', {}, el('strong', { text: p.title || url || 'Página' }));
+      const download = /descarga/i.test(p.title || '') || /\/descargas\//.test(p.path || url);
+      const li = el('li', download ? { class: 'is-download' } : {}, el('strong', { text: p.title || url || 'Página' }));
       if (p.title && url) li.append(el('small', { text: url }));
       li.append(el('small', { text: [p.host, fmt(p.ts)].filter(Boolean).join(' · ') }));
       ul.append(li);

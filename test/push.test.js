@@ -314,6 +314,10 @@ test('ubicación aproximada e IP: base local geoip-lite, textos en español y or
   assert.equal(PUSH.visitBody({ path: '/qr-wifi', cc: 'MX', region: 'NLE', city: 'Monterrey', ip: '1.2.3.4', referrer: 'google.com', os: 'Android' }),
     'Visita desde 🇲🇽 Monterrey, NL, México · IP 1.2.3.4 · /qr-wifi · Google · Android');
   assert.equal(PUSH.originText({ cc: 'CO', region: 'ANT', city: 'Medellín', ip: '190.0.0.1' }), '🇨🇴 Medellín, ANT · IP 190.0.0.1');
+  assert.equal(PUSH.downloadBody({ title: 'Descarga REDSA SEO v2.7.3', host: 'www.redsaseo.com', cc: 'MX', region: 'NLE', city: 'Monterrey', ip: '1.2.3.4' }),
+    'Descarga REDSA SEO v2.7.3 · www.redsaseo.com · 🇲🇽 Monterrey, NL, México · IP 1.2.3.4');
+  assert.equal(PUSH.downloadPayload({ title: 'Descarga REDSA SEO v2.7.3', host: 'www.redsaseo.com' }).title, 'Descarga del plugin');
+  assert.equal(PUSH.downloadPayload({ title: 'Descarga REDSA SEO v2.7.3', host: 'www.redsaseo.com' }).kind, 'download');
 });
 
 test('la baliza guarda IP real (proxy) y ubicación; la API de visitas del admin las devuelve; el chat guarda su origen', async () => {
@@ -364,7 +368,7 @@ test('la migración agrega columnas de ubicación a una base anterior sin perder
   PUSH.migrate(db);
   PUSH.migrate(db); // idempotente
   const cols = db.prepare('PRAGMA table_info(site_visits)').all().map((c) => c.name);
-  for (const c of ['ip', 'city', 'region', 'cc', 'visitor_id']) assert.ok(cols.includes(c), c);
+  for (const c of ['ip', 'city', 'region', 'cc', 'visitor_id', 'event', 'title', 'version', 'host']) assert.ok(cols.includes(c), c);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM site_visits').get().c, 1);
 });
 

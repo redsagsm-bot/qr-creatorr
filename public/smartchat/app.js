@@ -50,7 +50,7 @@
     $('#view-visits').hidden = name !== 'visits';
     $('#view-alerts').hidden = name !== 'alerts';
     $('#view-settings').hidden = name !== 'settings';
-    if (name === 'visits') loadVisits();
+    if (name === 'visits') { setVisitBadge(0); loadVisits(); }
     if (name === 'alerts') refreshPush();
     if (name === 'settings' && window.SCSettings) window.SCSettings.show();
   }
@@ -74,6 +74,25 @@
     document.title = (n ? '(' + n + ') ' : '') + 'Smart Chat';
     try { if ('setAppBadge' in navigator) { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (e) { /* sin insignia */ }
   }
+  let visitBadge = 0;
+  function setVisitBadge(n) {
+    visitBadge = Math.max(0, Number(n) || 0);
+    const b = $('#b-visits');
+    if (!b) return;
+    b.hidden = !visitBadge;
+    b.textContent = visitBadge > 9 ? '9+' : String(visitBadge);
+  }
+  let toastTimer = null;
+  function showToast(title, body) {
+    const box = $('#sc-toast');
+    if (!box) return;
+    box.replaceChildren();
+    box.append(el('b', { text: title }), body ? el('small', { text: body }) : null);
+    box.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.hidden = true; }, 6000);
+  }
+  function soundOn() { return !(window.SC_SETTINGS && window.SC_SETTINGS.sound === false); }
 
   // ---- Mensajes
   let convs = [], active = null, lastMsgId = 0, knownLatest = null, timerList = null, timerThread = null;
@@ -98,7 +117,7 @@
     const r = await api('GET', '/api/admin/chat');
     if (r.ok) {
       convs = r.data.conversations;
-      if (knownLatest !== null && r.data.latestVisitorMsgId > knownLatest && !document.hidden && !(window.SC_SETTINGS && window.SC_SETTINGS.sound === false)) beep();
+      if (knownLatest !== null && r.data.latestVisitorMsgId > knownLatest && !document.hidden && soundOn()) beep();
       knownLatest = r.data.latestVisitorMsgId;
       setUnread(convs.reduce((n, c) => n + (c.id === active && !document.hidden ? 0 : c.unread), 0));
       if (active == null) renderList();
@@ -215,9 +234,13 @@
       ul.replaceChildren();
       $('#visits-empty').hidden = r.data.visits.length > 0;
       for (const v of r.data.visits) {
+        const download = v.download || v.event === 'download';
         const place = v.place ? ((v.flag ? v.flag + ' ' : '') + v.place) : '';
         const meta = [v.app ? 'app' : v.os, v.place ? '' : v.country, v.source ? 'desde ' + v.source : (v.referrer ? 'desde ' + v.referrer : 'desde Directo')].filter(Boolean).join(' · ');
-        const li = el('li', v.visitorId ? { class: 'is-link', role: 'button', tabindex: '0' } : {}, el('strong', { text: v.path }));
+        const heading = download ? (v.title || v.label || 'Descarga del plugin') : v.path;
+        const cls = [v.visitorId ? 'is-link' : '', download ? 'is-download' : ''].filter(Boolean).join(' ');
+        const li = el('li', Object.assign(cls ? { class: cls } : {}, v.visitorId ? { role: 'button', tabindex: '0' } : {}), el('strong', { text: heading }));
+        if (download) li.append(el('small', { text: [v.path, v.host].filter(Boolean).join(' · ') }));
         if (place) li.append(el('small', { class: 'sc-place', text: place }));
         if (v.ip) li.append(el('small', { class: 'sc-ip', text: 'IP ' + v.ip }));
         li.append(el('small', { text: fmt(v.ts) + (meta ? ' · ' + meta : '') + (v.visitorId ? ' · Detalles' : '') }));
@@ -347,6 +370,28 @@
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'open') openFromHash(e.data.hash); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadListSoon(); if (tab === 'visits') loadVisits(); } });
 
+  function onLiveDownload(data) {
+    const title = (data && data.alertTitle) || 'Descarga del plugin';
+    const body = (data && (data.body || data.label || data.title)) || 'Descarga del plugin';
+    showToast(title, body);
+    if (!document.hidden && soundOn()) beep();
+    if (tab !== 'visits') setVisitBadge(visitBadge + 1);
+    if (tab === 'visits') loadVisits();
+    if (window.SCDetails && window.SCDetails.isOpen()) { /* Detalles recarga solo cada 4 s */ }
+  }
+  function connectLive() {
+    if (!window.EventSource) return;
+    try {
+      const es = new EventSource('/api/admin/events');
+      es.addEventListener('download', (e) => {
+        let data = {};
+        try { data = JSON.parse(e.data); } catch (err) { data = {}; }
+        onLiveDownload(data);
+      });
+      es.addEventListener('visit', () => { if (tab === 'visits') loadVisits(); });
+    } catch (e) { /* sin SSE: la lista de visitas sigue actualizándose al abrir la pestaña */ }
+  }
+
   (async () => {
     const me = await fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({}));
     if (!me.user) { location.replace('/smartchat/login'); return; }
@@ -354,6 +399,7 @@
     $('#who').textContent = me.user.email;
     if (supported) registration().catch(() => {});
     loadList();
+    connectLive();
     openFromHash(location.hash);
   })();
 })();
