@@ -39,6 +39,7 @@ FREE.migrate(db);
 LK.migrate(db);
 CHAT.migrate(db);
 PUSH.migrate(db);
+CHAT.backfillVisitors(db);
 const stripe = keyLooksValid(process.env.STRIPE_SECRET_KEY) ? createStripeClient({ secretKey: process.env.STRIPE_SECRET_KEY, baseUrl: process.env.STRIPE_API_BASE || undefined }) : null;
 
 const TYPES = {
@@ -478,6 +479,8 @@ const chatMsgLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_MSG_
 const chatIpLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_IP_LIMIT) || 40, windowMs: 60 * 60e3 });   // por IP
 const chatNewLimiter = A.createRateLimiter({ limit: Number(process.env.CHAT_NEW_LIMIT) || 8, windowMs: 60 * 60e3 }); // conversaciones nuevas por IP
 const chatPollLimiter = A.createRateLimiter({ limit: 1500, windowMs: 10 * 60e3 });
+const chatPageLimiter = A.createRateLimiter({ limit: 80, windowMs: 10 * 60e3 });
+const chatRateLimiter = A.createRateLimiter({ limit: 8, windowMs: 60 * 60e3 });
 const chatset = CHATSET.create(db, getSetting, setSetting);
 // Estado que ven los visitantes: el interruptor "Estado actual" de Ajustes en Smart Chat (antes dependía de si el panel estaba abierto).
 const chatOnline = () => chatset.online();
@@ -498,7 +501,9 @@ async function chatApi(req, res, pathname, url, method) {
     const unread = conv.unread_visitor || 0;
     if (url.searchParams.get('open') === '1' && unread) db.prepare('UPDATE chat_conversations SET unread_visitor = 0 WHERE id = ?').run(conv.id);
     db.prepare('UPDATE chat_conversations SET last_seen = ? WHERE id = ?').run(Date.now(), conv.id);
-    return json(res, 200, Object.assign({ messages: msgs, unread: url.searchParams.get('open') === '1' ? 0 : unread, started: true, name: conv.name || '', email: conv.email || '', whatsapp: conv.whatsapp || '' }, chatInfo()));
+    const vis = CHAT.getVisitor(db, visitor);
+    const rating = CHAT.ratingOf(vis) || CHAT.ratingOf(conv);
+    return json(res, 200, Object.assign({ messages: msgs, unread: url.searchParams.get('open') === '1' ? 0 : unread, started: true, name: conv.name || '', email: conv.email || '', whatsapp: conv.whatsapp || '', rated: !!rating }, chatInfo()));
   }
   if (pathname === '/api/chat/message' && method === 'POST') {
     const b = await readJson(req, 8192);
@@ -526,6 +531,10 @@ async function chatApi(req, res, pathname, url, method) {
     chatIpLimiter.hit('ci:' + ip); chatMsgLimiter.hit('cv:' + b.visitor);
     const msg = CHAT.addMessage(db, conv, 'visitor', text);
     NOTIF.noteChatOrigin(conv.id, GEO.normalizeIp(ip));
+    const cipMsg = GEO.normalizeIp(ip);
+    const geoMsg = GEO.lookup(cipMsg) || {};
+    CHAT.recordPageView(db, { visitor: b.visitor, path: b.page, url: b.url, title: b.title, host: b.host, ua: req.headers['user-agent'], ip: GEO.isPublicIp(cipMsg) || /^[\da-f.:]+$/i.test(cipMsg) ? cipMsg.slice(0, 64) : null, city: geoMsg.city, region: geoMsg.region, cc: geoMsg.country });
+    CHAT.syncVisitorFromConv(db, CHAT.getForAdmin(db, conv.id) || conv);
     const fresh = CHAT.getForAdmin(db, conv.id) || conv;
     NOTIF.notifyChat(Object.assign({}, conv, { origin: NOTIF.chatOrigin(fresh) }), text).catch(() => {});
     return json(res, 201, Object.assign({ message: msg }, chatInfo()));
@@ -541,6 +550,26 @@ async function chatApi(req, res, pathname, url, method) {
     if (b.whatsapp && !CHAT.cleanWhatsapp(b.whatsapp)) return json(res, 400, { error: 'Escribe un número de WhatsApp válido.' });
     CHAT.touch(db, { visitor: b.visitor, name: b.name, email: b.email, whatsapp: b.whatsapp, page: b.page, ua: req.headers['user-agent'], userId: user ? user.id : null });
     return json(res, 200, { ok: true });
+  }
+  if (pathname === '/api/chat/page' && method === 'POST') {
+    const b = await readJson(req, 4096);
+    if (!CHAT.validVisitor(b.visitor)) return json(res, 400, { error: 'Solicitud inválida.' });
+    if (!chatPageLimiter.check('cg:' + b.visitor)) return json(res, 429, { error: 'Demasiadas solicitudes.' });
+    chatPageLimiter.hit('cg:' + b.visitor);
+    const cip = GEO.normalizeIp(ip);
+    const geo = GEO.lookup(cip) || {};
+    CHAT.recordPageView(db, { visitor: b.visitor, path: b.path || b.page, url: b.url, title: b.title, host: b.host, ua: req.headers['user-agent'], ip: GEO.isPublicIp(cip) || /^[\da-f.:]+$/i.test(cip) ? cip.slice(0, 64) : null, city: geo.city, region: geo.region, cc: geo.country });
+    return json(res, 200, { ok: true });
+  }
+  if (pathname === '/api/chat/rating' && method === 'POST') {
+    const b = await readJson(req, 2048);
+    if (!CHAT.validVisitor(b.visitor)) return json(res, 400, { error: 'Solicitud inválida.' });
+    if (!chatRateLimiter.check('cr:' + b.visitor)) return json(res, 429, { error: 'Demasiadas solicitudes.' });
+    chatRateLimiter.hit('cr:' + b.visitor);
+    if (!CHAT.getByVisitor(db, b.visitor) && !CHAT.getVisitor(db, b.visitor)) return json(res, 404, { error: 'Primero envía un mensaje.' });
+    const out = CHAT.saveRating(db, b.visitor, { kind: b.kind, score: b.score, comment: b.comment });
+    if (out.error) return json(res, 400, { error: out.error });
+    return json(res, 200, out);
   }
   return json(res, 404, { error: 'No encontrado' });
 }
@@ -600,8 +629,16 @@ async function visitApi(req, res) {
   const cip = GEO.normalizeIp(ip);
   const geo = GEO.lookup(cip) || {};
   const v = { path: p, country: PUSH.countryFromHeaders(req.headers), os: PUSH.osFromUa(ua), app: b.app ? 1 : 0, referrer: ref,
-    ip: GEO.isPublicIp(cip) || /^[\da-f.:]+$/i.test(cip) ? cip.slice(0, 64) : null, city: geo.city || null, region: geo.region || null, cc: geo.country || null };
+    ip: GEO.isPublicIp(cip) || /^[\da-f.:]+$/i.test(cip) ? cip.slice(0, 64) : null, city: geo.city || null, region: geo.region || null, cc: geo.country || null,
+    visitorId: vidRaw || null };
   NOTIF.recordVisit(v);
+  if (vidRaw) {
+    let host = fromRedsa ? REDSA.SITE : '';
+    if (!host) { try { host = new URL(billing.publicUrl() || '').host; } catch { host = ''; } }
+    if (!host) host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().split(':')[0];
+    const url = fromRedsa ? ('https://' + p) : ((host ? 'https://' + host : '') + p);
+    CHAT.recordPageView(db, { visitor: vidRaw, path: p, url, title: b.title, host, ua, ip: v.ip, city: v.city, region: v.region, cc: v.cc });
+  }
   const vid = vidRaw ? 'v:' + vidRaw : null;
   NOTIF.notifyVisit(v, [vid, 'i:' + ipH].filter(Boolean));
   return done();
@@ -978,6 +1015,66 @@ async function api(req, res, pathname, url) {
     if (pathname === '/api/admin/chat' && method === 'GET') {
       setSetting(db, 'chat_admin_seen', Date.now());
       return json(res, 200, Object.assign(CHAT.list(db), { adminOnline: true }));
+    }
+    function visitorDetailsPayload(visitor) {
+      const originConv = CHAT.getByVisitor(db, visitor);
+      const origin = originConv ? NOTIF.chatOrigin(originConv) : null;
+      const vis = CHAT.getVisitor(db, visitor);
+      const cc = (vis && vis.cc) || (origin && origin.cc) || '';
+      const place = origin && origin.place ? origin.place : (cc ? GEO.placeText({ city: vis && vis.city, region: vis && vis.region, country: cc }) : '');
+      const d = CHAT.details(db, visitor, place);
+      if (!d) return null;
+      d.flag = (origin && origin.flag) || GEO.flagEmoji(cc);
+      d.country = (origin && origin.country) || (cc ? GEO.countryName(cc) : '');
+      d.defaultAgent = chatset.name();
+      if (!d.ip && origin && origin.ip) d.ip = origin.ip;
+      return d;
+    }
+    const mDet = /^\/api\/admin\/chat\/(\d+)\/details$/.exec(pathname);
+    if (mDet && method === 'GET') {
+      const visitor = CHAT.visitorIdForConv(db, Number(mDet[1]));
+      if (!visitor) return json(res, 404, { error: 'No encontramos esa conversación.' });
+      const d = visitorDetailsPayload(visitor);
+      if (!d) return json(res, 404, { error: 'No encontramos ese visitante.' });
+      return json(res, 200, d);
+    }
+    const mVis = /^\/api\/admin\/visitors\/([a-f0-9]{32})$/.exec(pathname);
+    if (mVis) {
+      const visitor = mVis[1];
+      if (method === 'GET') {
+        const d = visitorDetailsPayload(visitor);
+        if (!d) return json(res, 404, { error: 'No encontramos ese visitante.' });
+        return json(res, 200, d);
+      }
+      if (method === 'PATCH' || method === 'POST') {
+        const b = await readJson(req, 4096);
+        if (!CHAT.getVisitor(db, visitor) && !CHAT.getByVisitor(db, visitor)) CHAT.upsertVisitor(db, visitor, {});
+        const out = CHAT.updateVisitorAdmin(db, visitor, b);
+        if (out.error) return json(res, 400, { error: out.error });
+        return json(res, 200, visitorDetailsPayload(visitor));
+      }
+    }
+    const mNotes = /^\/api\/admin\/visitors\/([a-f0-9]{32})\/notes$/.exec(pathname);
+    if (mNotes && method === 'POST') {
+      const b = await readJson(req, 4096);
+      const note = CHAT.addNote(db, mNotes[1], b.body);
+      if (!note) return json(res, 400, { error: 'Escribe una nota.' });
+      return json(res, 201, { note, notes: CHAT.notes(db, mNotes[1]) });
+    }
+    const mNote = /^\/api\/admin\/notes\/(\d+)$/.exec(pathname);
+    if (mNote) {
+      const note = CHAT.getNote(db, Number(mNote[1]));
+      if (!note) return json(res, 404, { error: 'No encontramos esa nota.' });
+      if (method === 'PATCH' || method === 'POST') {
+        const b = await readJson(req, 4096);
+        const upd = CHAT.updateNote(db, note.id, b.body);
+        if (!upd) return json(res, 400, { error: 'Escribe una nota.' });
+        return json(res, 200, { note: upd, notes: CHAT.notes(db, note.visitor_id) });
+      }
+      if (method === 'DELETE') {
+        CHAT.deleteNote(db, note.id);
+        return json(res, 200, { ok: true, notes: CHAT.notes(db, note.visitor_id) });
+      }
     }
     const mC = /^\/api\/admin\/chat\/(\d+)(\/reply)?$/.exec(pathname);
     if (mC) {

@@ -15,9 +15,14 @@
     return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   }
   var visitor = store(LS.visitor);
-  if (!/^[a-f0-9]{32}$/.test(visitor || '')) { visitor = newId(); store(LS.visitor, visitor); }
+  var vidAlt = null;
+  try { vidAlt = localStorage.getItem('qr_vid'); } catch (e) { vidAlt = null; }
+  if (!/^[a-f0-9]{32}$/.test(visitor || '') && /^[a-f0-9]{32}$/.test(vidAlt || '')) visitor = vidAlt;
+  if (!/^[a-f0-9]{32}$/.test(visitor || '')) visitor = newId();
+  store(LS.visitor, visitor);
+  try { localStorage.setItem('qr_vid', visitor); } catch (e) { /* sin almacenamiento */ }
 
-  var state = { open: false, started: false, lastId: 0, unread: 0, adminOnline: true, sending: false, csrf: null, timer: null, known: false, agentName: '', agentAvatar: '', welcome: '' };
+  var state = { open: false, started: false, lastId: 0, unread: 0, adminOnline: true, sending: false, csrf: null, timer: null, known: false, agentName: '', agentAvatar: '', welcome: '', hasAdmin: false, rated: false };
   var DEFAULT_WELCOME = '¡Hola! ¿En qué te ayudo?';
 
   function el(tag, attrs) {
@@ -67,8 +72,56 @@
   var input = el('textarea', { rows: '1', maxlength: '1000', placeholder: 'Escribe tu mensaje…', 'aria-label': 'Mensaje' });
   var send = el('button', { class: 'qc-send', type: 'submit', text: 'Enviar' });
   var form = el('form', { class: 'qc-form' }, input, send);
-  panel.append(head, list, note, err, emailRow, form);
+  var rateBox = el('div', { class: 'qc-rate' });
+  rateBox.hidden = true;
+  var rateAsk = el('p', { class: 'qc-rate-ask', text: '¿Cómo calificas este chat?' });
+  var rateStars = el('div', { class: 'qc-rate-stars', role: 'group', 'aria-label': 'Calificación de 1 a 5 estrellas' });
+  var rateScore = 0;
+  var starBtns = [];
+  for (var si = 1; si <= 5; si++) {
+    (function (n) {
+      var b = el('button', { type: 'button', class: 'qc-star', 'aria-label': n + (n === 1 ? ' estrella' : ' estrellas'), text: '★' });
+      b.addEventListener('click', function () { setStars(n); });
+      starBtns.push(b);
+      rateStars.append(b);
+    })(si);
+  }
+  var rateComment = el('input', { type: 'text', class: 'qc-rate-cmt', maxlength: '300', placeholder: 'Comentario (opcional)', 'aria-label': 'Comentario de la calificación (opcional)' });
+  var rateSend = el('button', { type: 'button', class: 'qc-rate-send', text: 'Enviar calificación' });
+  var rateSkip = el('button', { type: 'button', class: 'qc-rate-skip', text: 'Ahora no' });
+  var rateDone = el('p', { class: 'qc-rate-done', text: 'Gracias por tu calificación.' });
+  rateDone.hidden = true;
+  rateBox.append(rateAsk, rateStars, rateComment, el('div', { class: 'qc-rate-actions' }, rateSend, rateSkip), rateDone);
+  panel.append(head, list, note, err, emailRow, rateBox, form);
   document.body.append(bubble, panel);
+
+  function setStars(n) {
+    rateScore = n;
+    for (var i = 0; i < starBtns.length; i++) starBtns[i].classList.toggle('is-on', i < n);
+  }
+  function hideRate() { rateBox.hidden = true; }
+  function showRate() {
+    if (store('qr_chat_rated') === '1' || store('qr_chat_rate_skip') === visitor) { hideRate(); return; }
+    if (!state.started || !state.hasAdmin) { hideRate(); return; }
+    rateBox.hidden = false;
+  }
+  rateSkip.addEventListener('click', function () { store('qr_chat_rate_skip', visitor); hideRate(); });
+  rateSend.addEventListener('click', function () {
+    if (!rateScore) { showErr('Elige de 1 a 5 estrellas.'); return; }
+    rateSend.disabled = true;
+    post('/api/chat/rating', { visitor: visitor, kind: 'stars', score: rateScore, comment: rateComment.value.trim() }).then(function (r) {
+      rateSend.disabled = false;
+      if (!r.ok) { showErr(r.data.error || 'No se pudo enviar la calificación.'); return; }
+      store('qr_chat_rated', '1');
+      rateAsk.hidden = true; rateStars.hidden = true; rateComment.hidden = true;
+      rateBox.querySelector('.qc-rate-actions').hidden = true;
+      rateDone.hidden = false;
+      setTimeout(hideRate, 2200);
+    }).catch(function () { rateSend.disabled = false; showErr('Sin conexión. Inténtalo de nuevo.'); });
+  });
+  function sendPage() {
+    post('/api/chat/page', { visitor: visitor, path: location.pathname, url: location.href, title: document.title, host: location.hostname }).catch(function () { /* sin conexión */ });
+  }
 
   function addMsg(m) {
     var b = el('div', { class: 'qc-msg ' + (m.sender === 'admin' ? 'qc-them' : 'qc-me'), id: 'qc-m' + m.id });
@@ -156,15 +209,17 @@
       if (!d) return;
       readInfo(d);
       if (d.started) state.started = true;
+      if (d.rated) { state.rated = true; store('qr_chat_rated', '1'); }
       if (d.name && !nameIn.value) nameIn.value = d.name;
       if (d.email && !emailIn.value) emailIn.value = d.email;
       if (d.whatsapp && !waIn.value) waIn.value = d.whatsapp;
       if (d.messages && d.messages.length) {
-        for (var i = 0; i < d.messages.length; i++) { var m = d.messages[i]; if (m.id > state.lastId) { state.lastId = m.id; if (!document.getElementById('qc-m' + m.id)) addMsg(m); } }
+        for (var i = 0; i < d.messages.length; i++) { var m = d.messages[i]; if (m.sender === 'admin') state.hasAdmin = true; if (m.id > state.lastId) { state.lastId = m.id; if (!document.getElementById('qc-m' + m.id)) addMsg(m); } }
         if (state.open) scrollDown();
       }
       setBadge(state.open ? 0 : d.unread || 0);
       updateStatus();
+      if (state.open) showRate();
     }).catch(function () { /* sin conexión: se reintenta */ }).then(schedule);
   }
   function schedule() {
@@ -178,7 +233,7 @@
     panel.hidden = !v;
     bubble.setAttribute('aria-expanded', String(v));
     bubble.classList.toggle('is-open', v);
-    if (v) { setBadge(0); scrollDown(); input.focus(); poll(); }
+    if (v) { setBadge(0); scrollDown(); input.focus(); poll(); showRate(); }
   }
   bubble.addEventListener('click', function () { open(!state.open); });
   closeBtn.addEventListener('click', function () { open(false); bubble.focus(); });
@@ -207,7 +262,7 @@
     showErr('');
     state.sending = true; send.disabled = true;
     if (name) store(LS.name, name); if (email) store(LS.email, email); if (wa) store(LS.wa, wa);
-    post('/api/chat/message', { visitor: visitor, text: text, name: name, email: email, whatsapp: wa, page: location.pathname }).then(function (r) {
+    post('/api/chat/message', { visitor: visitor, text: text, name: name, email: email, whatsapp: wa, page: location.pathname, url: location.href, title: document.title, host: location.hostname }).then(function (r) {
       if (!r.ok && r.data && r.data.needContact) { state.adminOnline = false; state.known = true; store('qr_chat_left', ''); emailRow.hidden = false; updateStatus(); }
       state.sending = false; send.disabled = false;
       if (!r.ok) { showErr(r.data.error || 'No se pudo enviar. Inténtalo de nuevo.'); return; }
@@ -229,6 +284,7 @@
 
   greeting();
   updateStatus();
+  sendPage();
   // Si ya había una conversación, se recupera (y se muestra el aviso de mensajes nuevos en la burbuja).
   poll();
 })();

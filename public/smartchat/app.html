@@ -9,7 +9,7 @@
 <link rel="manifest" href="/smartchat/manifest.webmanifest">
 <link rel="icon" href="/img/sc-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/sc-192.png">
-<link rel="stylesheet" href="/smartchat/app.css?v=2">
+<link rel="stylesheet" href="/smartchat/app.css?v=3">
 </head>
 <body>
 <header class="sc-top">
@@ -194,10 +194,12 @@
   <header class="sc-thread-top">
     <button type="button" class="sc-icon" id="back" aria-label="Volver">‹</button>
     <div class="sc-thread-title"><strong id="t-name"></strong><small id="t-sub"></small></div>
+    <button type="button" class="sc-icon sc-details-btn" id="t-details" aria-label="Detalles">ⓘ</button>
     <button type="button" class="sc-icon" id="t-more" aria-label="Más opciones" aria-expanded="false">⋮</button>
   </header>
   <div class="sc-menu" id="t-menu" hidden>
     <p id="t-info"></p>
+    <button type="button" class="sc-link" id="t-details-menu">Detalles</button>
     <a id="t-mail" hidden>Escribir por correo</a>
     <button type="button" class="sc-link" id="t-close">Cerrar conversación</button>
     <button type="button" class="sc-link danger" id="t-del">Eliminar conversación</button>
@@ -211,13 +213,40 @@
   </form>
 </section>
 
+<section id="details" class="sc-details" hidden aria-label="Detalles">
+  <header class="sc-details-top">
+    <button type="button" class="sc-details-back" id="d-back">← Detalles</button>
+  </header>
+  <div class="sc-details-tabs" role="tablist" aria-label="Secciones de detalles">
+    <button type="button" role="tab" data-dtab="info" class="is-active" aria-selected="true">Información</button>
+    <button type="button" role="tab" data-dtab="pages" aria-selected="false">Páginas vistas</button>
+    <button type="button" role="tab" data-dtab="notes" aria-selected="false">Notas</button>
+  </div>
+  <div class="sc-details-body">
+    <div id="d-info" class="sc-details-pane" role="tabpanel"></div>
+    <div id="d-pages" class="sc-details-pane" role="tabpanel" hidden></div>
+    <div id="d-notes" class="sc-details-pane" role="tabpanel" hidden></div>
+  </div>
+  <div class="sc-sheet" id="d-sheet" hidden>
+    <div class="sc-sheet-card" role="dialog" aria-modal="true" aria-labelledby="d-sheet-title">
+      <h2 id="d-sheet-title"></h2>
+      <div id="d-sheet-body"></div>
+      <div class="sc-sheet-actions">
+        <button type="button" class="sc-btn ghost" id="d-sheet-cancel">Cancelar</button>
+        <button type="button" class="sc-btn" id="d-sheet-ok">Guardar</button>
+      </div>
+    </div>
+  </div>
+</section>
+
 <nav class="sc-tabs" aria-label="Secciones">
   <button type="button" data-tab="chat" class="is-active">Mensajes<span class="sc-badge" id="b-chat" hidden></span></button>
   <button type="button" data-tab="visits">Visitas</button>
   <button type="button" data-tab="alerts">Avisos</button>
   <button type="button" data-tab="settings">Ajustes</button>
 </nav>
-<script src="/smartchat/settings.js?v=2" defer></script>
-<script src="/smartchat/app.js?v=2" defer></script>
+<script src="/smartchat/settings.js?v=3" defer></script>
+<script src="/smartchat/details.js?v=2" defer></script>
+<script src="/smartchat/app.js?v=3" defer></script>
 </body>
 </html>

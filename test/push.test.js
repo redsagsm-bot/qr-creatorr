@@ -364,7 +364,7 @@ test('la migración agrega columnas de ubicación a una base anterior sin perder
   PUSH.migrate(db);
   PUSH.migrate(db); // idempotente
   const cols = db.prepare('PRAGMA table_info(site_visits)').all().map((c) => c.name);
-  for (const c of ['ip', 'city', 'region', 'cc']) assert.ok(cols.includes(c), c);
+  for (const c of ['ip', 'city', 'region', 'cc', 'visitor_id']) assert.ok(cols.includes(c), c);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM site_visits').get().c, 1);
 });
 

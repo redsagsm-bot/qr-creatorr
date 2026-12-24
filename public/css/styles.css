@@ -549,6 +549,17 @@ html.app-mode .qc-bubble,html.app-mode .qc-panel{display:none!important}
 .qc-sub.is-offline .qc-dot{background:#94a3b8}
 .qc-leave{flex-basis:100%;margin:0 0 .1rem;font-size:.85rem;color:#334155}
 .qc-leave[hidden],.qc-contact input[hidden]{display:none}
+.qc-rate{padding:.55rem .7rem .45rem;background:#f8fafc;border-top:1px solid #e2e8f0}
+.qc-rate[hidden]{display:none}
+.qc-rate-ask{margin:0 0 .35rem;font-size:.85rem;color:#334155}
+.qc-rate-stars{display:flex;gap:.15rem;margin-bottom:.35rem}
+.qc-star{border:0;background:none;color:#cbd5e1;font-size:1.35rem;line-height:1;padding:.1rem .15rem;cursor:pointer}
+.qc-star.is-on{color:#f59e0b}
+.qc-rate-cmt{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:.4rem .55rem;font:inherit;font-size:.85rem;margin-bottom:.4rem}
+.qc-rate-actions{display:flex;gap:.5rem;align-items:center}
+.qc-rate-send{border:0;background:#155eef;color:#fff;border-radius:8px;padding:.4rem .7rem;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer}
+.qc-rate-skip{border:0;background:none;color:#64748b;font:inherit;font-size:.82rem;cursor:pointer}
+.qc-rate-done{margin:0;font-size:.85rem;color:#166534}
 
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}

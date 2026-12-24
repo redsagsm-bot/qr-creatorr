@@ -234,6 +234,10 @@ test('una visita de redsaseo.com se guarda como el sitio más la página, y no c
   const listed = (await admin.req('GET', '/api/admin/visits')).data.visits.find((v) => v.path === 'www.redsaseo.com/terminos.html');
   assert.ok(listed);
   assert.equal(listed.ip, ip);
+  assert.equal(listed.visitorId, 'ab'.repeat(16));
+  const details = await admin.req('GET', '/api/admin/visitors/' + 'ab'.repeat(16));
+  assert.equal(details.status, 200, JSON.stringify(details.data));
+  assert.ok(details.data.pageViews.some((p) => p.path === 'www.redsaseo.com/terminos.html' && p.host === 'www.redsaseo.com'));
 
   const home = await a.req('POST', '/api/visit', { site: 'www.redsaseo.com', path: '/', vid: 'cd'.repeat(16) }, { noCsrf: true, headers: headers({ via, ip: '203.0.113.91' }) });
   assert.equal(home.status, 204);
