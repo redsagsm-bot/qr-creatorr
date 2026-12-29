@@ -15,7 +15,7 @@ const A = require('./lib/auth');
 const { createStripeClient, verifyWebhook, keyLooksValid } = require('./lib/stripe');
 const billing = require('./lib/billing');
 const AN = require('./lib/analytics');
-const { sendMail } = require('./lib/smtp');
+const { sendMail, mailConfigured, redactSecrets } = require('./lib/mail');
 const ADM = require('./lib/admin');
 const FREE = require('./lib/free');
 const SEO = require('./lib/seo');
@@ -63,10 +63,6 @@ function baseUrl(req) {
   return proto + '://' + host;
 }
 
-function smtpConfigured() {
-  const h = process.env.SMTP_HOST || '';
-  return !!h && !h.includes('${{');
-}
 function stripeConfigured() { return !!stripe; }
 
 const CSP = [
@@ -765,7 +761,7 @@ async function api(req, res, pathname, url) {
       annual: amt.year / 100,
       amounts: { month: amt.month, quarter: amt.quarter, year: amt.year },
       plans: Object.fromEntries(billing.PLAN_KEYS.map((k) => [k, { available: !!prices[k], amount: amt[k] }])),
-      resetAvailable: smtpConfigured(),
+      resetAvailable: mailConfigured(),
       freeDynamicLimit: dynamicLimit(),
       freeQrLimit: freeLimitJson(FREE.freeLimit()),
       baseUrl: baseUrl(req),
@@ -833,7 +829,7 @@ async function api(req, res, pathname, url) {
   }
 
   if (pathname === '/api/auth/recuperar' && method === 'POST') {
-    if (!smtpConfigured()) return json(res, 503, { error: 'La recuperación de contraseña no está disponible por ahora.' });
+    if (!mailConfigured()) return json(res, 503, { error: 'La recuperación de contraseña no está disponible por ahora.' });
     const b = await readJson(req);
     const email = A.normalizeEmail(b.email);
     const key = 'rst:' + A.clientIp(req);
@@ -845,9 +841,8 @@ async function api(req, res, pathname, url) {
       db.prepare('INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(A.sha256(token), u.id, Date.now(), Date.now() + 3600e3);
       const link = baseUrl(req) + '/restablecer?token=' + token;
       sendMail(
-        { host: process.env.SMTP_HOST, port: process.env.SMTP_PORT, user: process.env.SMTP_USER, pass: process.env.SMTP_PASS, from: process.env.SMTP_FROM },
         { to: u.email, subject: 'Restablece tu contraseña de Generador QR', text: `Hola:\n\nRecibimos una solicitud para restablecer tu contraseña en Generador QR.\n\nAbre este enlace (válido por 1 hora):\n${link}\n\nSi no fuiste tú, ignora este correo.\n` },
-      ).catch((e) => console.error('[smtp] error enviando recuperación:', e.message));
+      ).catch((e) => console.error('[mail] no se pudo enviar el correo de recuperación de contraseña:', redactSecrets(e && e.message)));
     }
     return json(res, 200, { ok: true, message: 'Si existe una cuenta con ese correo, te enviamos un enlace para restablecer tu contraseña.' });
   }

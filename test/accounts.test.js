@@ -20,6 +20,7 @@ test.before(async () => {
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec_prueba';
   process.env.GEO_API_BASE = geoBase;
   delete process.env.SMTP_HOST;
+  delete process.env.RESEND_API_KEY;
   process.env.REGISTER_RATE_LIMIT = '1000';
   app = require('../server.js');
   base = await listen(app.server);
@@ -254,7 +255,7 @@ test('portal: requiere cliente de Stripe', async () => {
   assert.match(r.data.url, /billing\.stripe\.com/);
 });
 
-test('recuperación de contraseña no disponible sin SMTP', async () => {
+test('recuperación de contraseña no disponible sin SMTP ni Resend', async () => {
   const c = await newClient();
   const cfg = await c.getConfig();
   assert.equal(cfg.resetAvailable, false);
