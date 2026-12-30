@@ -43,6 +43,10 @@
     $('#st-push-chat').checked = !!(data.push && data.push.chat);
     $('#st-push-visits').checked = !!(data.push && data.push.visits);
     $('#st-sound').checked = data.sound !== false;
+    const bots = $('#st-show-bots');
+    if (bots) bots.checked = !!data.showBots;
+    const visitsToggle = $('#show-bots');
+    if (visitsToggle) visitsToggle.checked = !!data.showBots;
     const w = data.welcome || '';
     $('#st-welcome-preview').textContent = w;
     if (document.activeElement !== $('#st-welcome-in')) $('#st-welcome-in').value = w;
@@ -133,6 +137,11 @@
   });
   $('#st-sound').addEventListener('change', async () => {
     const r = await save({ sound: $('#st-sound').checked });
+    msg('#st-notif-msg', r.ok ? 'Guardado.' : 'No se pudo guardar.', r.ok ? 'ok' : 'bad');
+  });
+  const showBotsSw = $('#st-show-bots');
+  if (showBotsSw) showBotsSw.addEventListener('change', async () => {
+    const r = await save({ showBots: showBotsSw.checked });
     msg('#st-notif-msg', r.ok ? 'Guardado.' : 'No se pudo guardar.', r.ok ? 'ok' : 'bad');
   });
 

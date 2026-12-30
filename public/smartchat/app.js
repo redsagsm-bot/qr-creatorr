@@ -230,15 +230,17 @@
     if (r.ok) {
       $('#st-day').textContent = r.data.stats.day;
       $('#st-week').textContent = r.data.stats.week;
+      const showBots = $('#show-bots');
+      if (showBots) showBots.checked = !!r.data.showBots;
       const ul = $('#visit-list');
       ul.replaceChildren();
       $('#visits-empty').hidden = r.data.visits.length > 0;
       for (const v of r.data.visits) {
         const download = v.download || v.event === 'download';
         const place = v.place ? ((v.flag ? v.flag + ' ' : '') + v.place) : '';
-        const meta = [v.app ? 'app' : v.os, v.place ? '' : v.country, v.source ? 'desde ' + v.source : (v.referrer ? 'desde ' + v.referrer : 'desde Directo')].filter(Boolean).join(' · ');
+        const meta = [v.isBot ? 'Robot' : '', v.app ? 'app' : v.os, v.place ? '' : v.country, v.source ? 'desde ' + v.source : (v.referrer ? 'desde ' + v.referrer : 'desde Directo')].filter(Boolean).join(' · ');
         const heading = download ? (v.title || v.label || 'Descarga del plugin') : v.path;
-        const cls = [v.visitorId ? 'is-link' : '', download ? 'is-download' : ''].filter(Boolean).join(' ');
+        const cls = [v.visitorId ? 'is-link' : '', download ? 'is-download' : '', v.isBot ? 'is-bot' : ''].filter(Boolean).join(' ');
         const li = el('li', Object.assign(cls ? { class: cls } : {}, v.visitorId ? { role: 'button', tabindex: '0' } : {}), el('strong', { text: heading }));
         if (download) li.append(el('small', { text: [v.path, v.host].filter(Boolean).join(' · ') }));
         if (place) li.append(el('small', { class: 'sc-place', text: place }));
@@ -255,6 +257,12 @@
     clearTimeout(timerVisits);
     if (tab === 'visits') timerVisits = setTimeout(loadVisits, 15000);
   }
+  $('#show-bots').addEventListener('change', async () => {
+    const r = await api('POST', '/api/admin/chat-settings', { showBots: $('#show-bots').checked });
+    if (!r.ok) $('#show-bots').checked = !$('#show-bots').checked;
+    if (window.SCSettings && r.ok) window.SCSettings.load();
+    loadVisits();
+  });
 
   // ---- Avisos (push)
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;

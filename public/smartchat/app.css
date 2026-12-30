@@ -162,6 +162,8 @@ button.sc-drow{cursor:pointer}
 .sc-visits li.is-link{cursor:pointer}
 .sc-visits li.is-download{border-left:4px solid var(--brand2)}
 .sc-visits li.is-download strong{color:var(--brand2)}
+.sc-visits li.is-bot{opacity:.78;border-left:4px solid #94a3b8}
+.sc-bots-toggle{margin:0 0 .7rem;color:var(--muted);font-size:.92rem}
 .sc-pages li.is-download strong{color:#be185d}
 .sc-toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;max-width:min(420px,calc(100% - 1.5rem));background:var(--dark);color:#fff;border-radius:14px;padding:.75rem 1rem;box-shadow:0 8px 24px rgba(10,10,46,.28);font-size:.92rem}
 .sc-toast b{display:block;margin-bottom:.15rem}
