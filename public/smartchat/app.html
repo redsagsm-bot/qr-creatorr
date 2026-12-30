@@ -9,7 +9,7 @@
 <link rel="manifest" href="/smartchat/manifest.webmanifest">
 <link rel="icon" href="/img/sc-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/sc-192.png">
-<link rel="stylesheet" href="/smartchat/app.css?v=4">
+<link rel="stylesheet" href="/smartchat/app.css?v=5">
 </head>
 <body>
 <header class="sc-top">
@@ -29,6 +29,7 @@
       <div><b id="st-day">—</b><span>últimas 24 h</span></div>
       <div><b id="st-week">—</b><span>últimos 7 días</span></div>
     </div>
+    <label class="sc-check sc-bots-toggle"><input type="checkbox" id="show-bots"> Mostrar robots</label>
     <p class="sc-empty" id="visits-empty" hidden>Aún no hay visitas registradas.</p>
     <ul id="visit-list" class="sc-list sc-visits"></ul>
   </section>
@@ -159,6 +160,11 @@
           <span class="st-txt"><b>Sonido</b><small>Sonido en el panel cuando llega un mensaje</small></span>
           <label class="st-switch"><input type="checkbox" id="st-sound" role="switch" aria-label="Sonido"><span></span></label>
         </div>
+        <div class="st-row">
+          <span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 2a2 2 0 0 1 2 2v1h3a3 3 0 0 1 3 3v2h1v2h-1v5a3 3 0 0 1-3 3h-1v1h-2v-1H10v1H8v-1H7a3 3 0 0 1-3-3v-5H3v-2h1V8a3 3 0 0 1 3-3h3V4a2 2 0 0 1 2-2zm-3 9a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg></span>
+          <span class="st-txt"><b>Mostrar robots</b><small>Incluye visitas de centros de datos en el listado y los contadores</small></span>
+          <label class="st-switch"><input type="checkbox" id="st-show-bots" role="switch" aria-label="Mostrar robots"><span></span></label>
+        </div>
       </div>
       <p class="st-msg" id="st-notif-msg" role="status" hidden></p>
       <p class="st-hint st-pad">Para activar o desactivar los avisos en este celular, usa la pestaña Avisos.</p>
@@ -245,9 +251,9 @@
   <button type="button" data-tab="alerts">Avisos</button>
   <button type="button" data-tab="settings">Ajustes</button>
 </nav>
-<script src="/smartchat/settings.js?v=3" defer></script>
+<script src="/smartchat/settings.js?v=4" defer></script>
 <div class="sc-toast" id="sc-toast" hidden role="status" aria-live="polite"></div>
 <script src="/smartchat/details.js?v=3" defer></script>
-<script src="/smartchat/app.js?v=4" defer></script>
+<script src="/smartchat/app.js?v=5" defer></script>
 </body>
 </html>

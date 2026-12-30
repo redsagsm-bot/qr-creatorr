@@ -25,6 +25,7 @@ const CHATSET = require('./lib/chatsettings');
 const PUSH = require('./lib/push');
 const GEO = require('./lib/geo');
 const REDSA = require('./lib/redsa-proxy');
+const BOT = require('./lib/botfilter');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -603,6 +604,7 @@ function livePayload(v) {
     region: v.region || '',
     cc: v.cc || '',
     visitorId: v.visitorId || '',
+    isBot: !!v.isBot,
     label: download ? (v.title || 'Descarga del plugin') : v.path,
     alertTitle: download ? 'Descarga del plugin' : 'Nueva visita',
     body: download ? PUSH.downloadBody(v) : PUSH.visitBody(v),
@@ -695,6 +697,9 @@ async function visitApi(req, res) {
     ip: GEO.isPublicIp(cip) || /^[\da-f.:]+$/i.test(cip) ? cip.slice(0, 64) : null, city: geo.city || null, region: geo.region || null, cc: geo.country || null,
     visitorId: vidRaw || null, event: isDownload ? 'download' : '', title: isDownload ? title : (b.title ? String(b.title).slice(0, 160) : ''),
     version: isDownload ? version : '', host: fromRedsa ? REDSA.SITE : '' };
+  // Centros de datos (Tencent, AWS, etc.): se guardan marcados, pero no cuentan ni avisan salvo que el admin active «Mostrar robots».
+  const botProvider = BOT.datacenterProvider(cip);
+  v.isBot = !!botProvider;
   NOTIF.recordVisit(v);
   if (vidRaw) {
     let host = fromRedsa ? REDSA.SITE : '';
@@ -702,6 +707,11 @@ async function visitApi(req, res) {
     if (!host) host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().split(':')[0];
     const url = fromRedsa ? ('https://' + p) : ((host ? 'https://' + host : '') + p);
     CHAT.recordPageView(db, { visitor: vidRaw, path: p, url, title: isDownload ? title : b.title, host, ua, ip: v.ip, city: v.city, region: v.region, cc: v.cc, dedupeMs: isDownload ? DOWNLOAD_DEDUPE_MS : undefined });
+  }
+  if (v.isBot) {
+    NOTIF.noteSkip('centro de datos / robot (no cuenta)');
+    if (chatset.showBots()) sseBroadcast(isDownload ? 'download' : 'visit', livePayload(v));
+    return done();
   }
   const live = livePayload(v);
   sseBroadcast(isDownload ? 'download' : 'visit', live);
@@ -1046,7 +1056,7 @@ async function api(req, res, pathname, url) {
     if (pathname === '/api/admin/push' && method === 'GET') {
       return json(res, 200, { supported: NOTIF.available(), publicKey: NOTIF.publicKey, devices: NOTIF.countSubscriptions(), deviceList: NOTIF.deviceList(), settings: NOTIF.settings(), stats: NOTIF.visitStats(), visitDiag: NOTIF.visitDiag() });
     }
-    if (pathname === '/api/admin/visits' && method === 'GET') return json(res, 200, { stats: NOTIF.visitStats(), visits: NOTIF.recentVisits(100) });
+    if (pathname === '/api/admin/visits' && method === 'GET') return json(res, 200, { stats: NOTIF.visitStats(), visits: NOTIF.recentVisits(100), showBots: chatset.showBots() });
     if (pathname === '/api/admin/events' && method === 'GET') return sseAttach(req, res);
     if (pathname === '/api/admin/push/subscribe' && method === 'POST') {
       const b = await readJson(req, 4096);

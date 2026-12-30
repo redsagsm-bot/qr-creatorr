@@ -139,4 +139,7 @@ test('Smart Chat: la pestaña Ajustes y las respuestas rápidas están en la pan
   assert.match(html, /Cerrar sesión/);
   assert.match(html, /id="t-quick-btn"/);
   assert.match(html, /\/smartchat\/settings\.js/);
+  assert.match(html, /Mostrar robots/);
+  assert.match(html, /id="st-show-bots"/);
+  assert.match(html, /id="show-bots"/);
 });
